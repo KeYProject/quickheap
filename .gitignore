@@ -16,3 +16,6 @@ verify/tools/
 
 # OS
 .DS_Store
+
+# SDD workspace (executing-plans ledger/briefs)
+.superpowers/
