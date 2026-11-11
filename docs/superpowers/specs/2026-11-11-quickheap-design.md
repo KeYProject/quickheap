@@ -45,7 +45,7 @@ All state lives in plain arrays + explicit counters (KeY-friendly; Java 11 sourc
 for verified code, no generics/lambdas/library collections).
 
 ```
-pivots[]      :  pivots[0] > pivots[1] > ... > pivots[np-1], np = number of pivots
+pivots[]      :  pivots[0] >= pivots[1] >= ... >= pivots[np-1], np = number of pivots
 bucketData[][] :  one buffer per bucket, nb = np + 1 buffers
 lens[]        :  lens[b] = number of elements in bucket b (0 <= lens[b] <= bucketData[b].length)
 size_         :  total number of elements = Σ lens[b]
@@ -61,7 +61,9 @@ For 0-based indices, with `nb = np + 1`:
 - indexing: `0 <= np` and `nb == np + 1`; `lens` and `pivots` non-null, `bucketData` non-null
   with `bucketData.length >= nb`; `0 <= lens[b] <= bucketData[b].length` for all `b < nb`;
   `np <= pivots.length`. (Plain `int` keys need no value well-definedness constraints.)
-- pivots strictly decreasing: `\forall i, 0 <= i && i+1 < np: pivots[i] > pivots[i+1]`.
+- pivots non-increasing: `\forall i, 0 <= i && i+1 < np: pivots[i] >= pivots[i+1]`.
+  (Not strict: when duplicate keys exist, a popped pivot value can equal the previous
+  pivot; strictness would be violated.)
 - chain: for every bucket `b < nb` and every stored element `bucketData[b][i]`:
   `b < np  ==>  bucketData[b][i] >= pivots[b]` (bucket sits above its pivot), and
   `b > 0   ==>  bucketData[b][i] <= pivots[b-1]` (bucket sits below the previous pivot).
