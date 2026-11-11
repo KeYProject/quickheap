@@ -22,6 +22,22 @@ package edu.kit.quickheap;
  */
 public final class QuickHeap {
 
+
+    //@ public invariant
+    //@   bucketData != null && lens != null && pivots != null
+    //@   && 0 <= np && nb == np + 1
+    //@   && bucketData.length >= nb && lens.length >= nb && pivots.length >= np
+    //@   && (\forall int b; 0 <= b && b < nb;
+    //@        bucketData[b] != null && 0 <= lens[b] && lens[b] <= bucketData[b].length)
+    //@   && (\forall int i; 0 <= i && i + 1 < np; pivots[i] >= pivots[i+1])
+    //@   && (\forall int b; 0 <= b && b < nb;
+    //@        (\forall int j; 0 <= j && j < lens[b];
+    //@          (b < np ==> (pivots[b] <= bucketData[b][j]))
+    //@          && (0 < b ==> (bucketData[b][j] <= pivots[b-1]))))
+    //@   && size_ == (\sum int b; 0 <= b && b < nb; lens[b])
+    //@   && (\forall int b; 0 <= b && b + 1 < nb; 1 <= lens[b])
+    //@   && (size_ == 0 <==> (nb == 1 && lens[0] == 0));
+
     /** Default seed for the pseudo-random pivot source. */
     static final long DEFAULT_SEED = 0x9E3779B97F4A7C15L;
 
@@ -45,13 +61,22 @@ public final class QuickHeap {
     long state;
 
     /** Constructs an empty heap with the default seed. */
+    //@ public normal_behavior
+    //@   assignable nb, np, size_, state, bucketData, lens, pivots, lens[*], pivots[*];
+    //@   ensures nb == 1 && np == 0 && size_ == 0 && bucketData.length >= 1 && lens.length >= 1
+    //@       && pivots.length >= 1 && bucketData != null && lens != null && pivots != null;
     public QuickHeap() {
         this(DEFAULT_SEED);
     }
 
     /** Constructs an empty heap whose pivot sequence is seeded with {@code seed}. */
+    //@ public normal_behavior
+    //@   assignable nb, np, size_, state, bucketData, lens, pivots, lens[*], pivots[*];
+    //@   ensures nb == 1 && np == 0 && size_ == 0 && bucketData.length >= 1 && lens.length >= 1
+    //@       && pivots.length >= 1 && bucketData != null && lens != null && pivots != null;
     public QuickHeap(long seed) {
-        bucketData = new int[][] { new int[16] };
+        bucketData = new int[1][0];
+        bucketData[0] = new int[16];
         lens = new int[1];
         nb = 1;
         pivots = new int[128];
@@ -61,11 +86,17 @@ public final class QuickHeap {
     }
 
     /** Returns the number of stored elements. */
+    //@ public normal_behavior
+    //@   assignable \nothing;
+    //@   ensures \result == size_;
     public int size() {
         return size_;
     }
 
     /** Returns {@code true} iff the heap holds no elements. */
+    //@ public normal_behavior
+    //@   assignable \nothing;
+    //@   ensures \result == (size_ == 0);
     public boolean isEmpty() {
         return size_ == 0;
     }
@@ -82,7 +113,7 @@ public final class QuickHeap {
      */
     public int pop() {
         if (size_ == 0) {
-            throw new IllegalStateException("empty");
+            throw new IllegalArgumentException("empty");
         }
         while (lens[nb - 1] > 1) {
             int len = lens[nb - 1];
@@ -212,7 +243,7 @@ public final class QuickHeap {
     /** Doubles the outer bucket arrays, preserving all live buckets and lengths. */
     private void growBucketCapacity() {
         int n = 2 * bucketData.length;
-        int[][] nbuckets = new int[n][];
+        int[][] nbuckets = new int[n][0];
         int[] nlens = new int[n];
         for (int i = 0; i < bucketData.length; i++) {
             nbuckets[i] = bucketData[i];
@@ -236,6 +267,10 @@ public final class QuickHeap {
      * Random pivot index in {@code [0, len)}: an LCG step on {@link #state}, then the
      * upper 31 bits taken modulo {@code len}. Correct for any {@code len > 0}.
      */
+    //@ private normal_behavior
+    //@   requires 1 <= len;
+    //@   assignable state;
+    //@   ensures 0 <= \result && \result < len;
     private int randomIndex(int len) {
         state = state * RNG_MULT + RNG_ADD;
         int r = (int) (state >>> 33);

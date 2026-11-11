@@ -19,3 +19,6 @@ verify/tools/
 
 # SDD workspace (executing-plans ledger/briefs)
 .superpowers/
+
+# verify.sh scratch
+verify/proofs/.verify-summary.tsv

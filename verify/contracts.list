@@ -1,2 +1,7 @@
 # contract-index theorem-name
-# (filled in from task 5 onwards)
+# index = position in KeY's "Available Contracts" listing (see output of --auto)
+0 ctor-default
+1 ctor-seeded
+2 isEmpty
+3 randomIndex
+4 size

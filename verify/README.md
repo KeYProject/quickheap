@@ -62,6 +62,19 @@ make -C verify check        # or: bash verify/verify.sh
 
 Compare what is verified (theorem table) in `README.md`.
 
+## Theorem table
+
+| # | Theorem | Proof file | Status |
+|---|---------|-----------|--------|
+| T5 | ctor default: establishes invariant, `nb==1,np==0,size_==0` | `verify/proofs/ctor-default.proof` | closed |
+| T5 | ctor seeded: same, with user seed | `verify/proofs/ctor-seeded.proof` | closed |
+| T6 | `size()`: `\result == size_` | `verify/proofs/size.proof` | closed |
+| T6 | `isEmpty()`: `\result == (size_ == 0)` | `verify/proofs/isEmpty.proof` | closed |
+| T1 | `randomIndex(len)`: `0 <= \result < len`, as `1 <= len` | `verify/proofs/randomIndex.proof` | closed |
+| T2 | `partition`: kept/moved bounds, multiset preservation, `m==0 ⇒ pivot is min` | `verify/proofs/partition.proof` | pending (task 6) |
+| T3 | `push`: invariant, size exact, multiset shift `+(v==x)` | `verify/proofs/push.proof` | pending (task 7) |
+| T4 | `pop`: termination, size exact, result is global min, multiset shift `-(v==\result)` | `verify/proofs/pop.proof` | pending (tasks 8-9) |
+
 ## Soundness notes
 
 - **Integer semantics.** The default KeY choice is

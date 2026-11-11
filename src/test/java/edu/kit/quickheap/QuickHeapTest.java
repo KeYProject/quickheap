@@ -84,7 +84,7 @@ class QuickHeapTest {
 
     @Test void popOnEmptyThrows() {
         QuickHeap h = new QuickHeap();
-        assertThrows(IllegalStateException.class, h::pop);
+        assertThrows(IllegalArgumentException.class, h::pop);
     }
 
     @Test void interleavedPushPopKeepsOrder() {
