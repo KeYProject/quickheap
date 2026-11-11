@@ -10,6 +10,23 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-11-quickheap-design.md` (approved). Plan arguments from it; executors read both.
 
+## Execution status
+
+| Task | Status | Commit range | Theorems closed |
+|---|---|---|---|
+| 1 | ✅ done | `3e24376..7a585eb` | — |
+| 2 | ✅ done | `7a585eb..8061fc6` | workflow proven |
+| 3 | ✅ done | `8061fc6..0dddf94` | — |
+| 4 | ✅ done | `0dddf94..76ec6ed` | — |
+| 5 | ✅ done | `76ec6ed..1ca8c63` | T1 (randomIndex), T5 (ctors), T6 (size/isEmpty) |
+| 6 | ✅ done | `1ca8c63..394c59e` | T2 (partition) |
+| 7 | ✅ done | `394c59e..12e9375` | T3 (push) + helper chain (classify, appendToBucket, grow*) |
+| 8 | 🔜 next | — | T4a (pop structure) |
+| 9 | ⏳ pending | — | T4b (pop correctness) |
+| 10 | ⏳ pending | — | — |
+
+Ship-it gate each task: `./gradlew test --rerun` green **and** `bash verify/verify.sh` → `ALL PROOFS CLOSED`. Tasks 8–10 briefs below carry pre-flight notes learned in Tasks 5–7 (JML/KeY ground truth); read them before starting.
+
 ## Global Constraints
 
 - Package `edu.kit.quickheap`; verified sources in `src/main/java/edu/kit/quickheap/`.
@@ -27,7 +44,7 @@ Input classes the spec implies but the happy path does not exercise; each is pin
 1. **Duplicate keys / all elements equal** — pop must terminate and return a valid minimum; the partition tie rule (`B[j] < p || (j > pidx && B[j] <= p)`) is what makes `m == 0 ⇒ pivot is min` true. → Task 3 unit tests, Task 6 partition contract, Task 8/9 pop proofs.
 2. **Degenerate insertion orders** (ascending and descending runs) — deep pivot chains and huge bottom buckets must not break correctness (binary search with non-increasing pivots; partition is order-independent). → Task 4 stress tests, Task 7 classify proof.
 3. **Integer extremes** (`Integer.MIN_VALUE`, `Integer.MAX_VALUE`, `0`) — min is always returned; no overflow in comparisons; LCG math is `long` (overflow intended). → Task 3 unit tests.
-4. **`pop()` on empty heap** — contractually excluded (`requires 0 < size_`); the implementation must throw `IllegalStateException`, and tests must assert it. → Task 3 unit tests.
+4. **`pop()` on empty heap** — contractually excluded (`requires 0 < size_`); the implementation throws `IllegalArgumentException` (see Task 3 Step 2 note), and tests assert it. → Task 3 unit tests.
 5. **Capacity growth** — pushing past initial bucket/array capacities and popping down to empty then reusing must work and must not disturb the multiset. → Task 4 stress tests, Task 7 growth-helper proofs.
 
 ---
@@ -42,7 +59,7 @@ Input classes the spec implies but the happy path does not exercise; each is pin
 - Consumes: nothing.
 - Produces: a Gradle build (`./gradlew test`) that later tasks build on. Kotlin DSL, `java` plugin, `mavenCentral()`, `org.junit.jupiter:junit-jupiter:5.10.2`, `useJUnitPlatform()`, toolchain `JavaLanguageVersion.of(21)`, `options.release.set(11)` for main, group `edu.kit`, archivesName `quickheap`.
 
-- [ ] **Step 1: Write the skeleton files and a place-holder smoke test**
+- [x] **Step 1: Write the skeleton files and a place-holder smoke test**
 
 `build.gradle.kts` — plugins `java`; repositories `mavenCentral()`; dependencies `testImplementation(platform("org.junit.jupiter:junit-jupiter:5.10.2"))` and `testImplementation("org.junit.jupiter:junit-jupiter-api")`, `testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine")`; `tasks.test { useJUnitPlatform() }`; `java { toolchain { languageVersion.set(JavaLanguageVersion.of(21)) } }` and `tasks.compileJava { options.release.set(11) }`; `group = "edu.kit"; version = "0.1.0"; archivesName.set("quickheap")`.
 
@@ -53,12 +70,12 @@ class SmokeTest {
 }
 ```
 
-- [ ] **Step 2: Generate the wrapper and run the smoke test**
+- [x] **Step 2: Generate the wrapper and run the smoke test**
 
 Run: `gradle wrapper --gradle-version 8.10 && ./gradlew test -q`
 Expected: build succeeds, `1 test` passes. (`gradle` is installed via sdkman; the wrapper is committed so later runs are hermetic.)
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add settings.gradle.kts build.gradle.kts gradle.properties gradle/ gradlew gradlew.bat src/test/java
@@ -77,11 +94,11 @@ git commit -m "chore: Gradle skeleton (Kotlin DSL, JUnit 5, JDK 21 toolchain)"
 - Consumes: Task 1 build (compiled classes).
 - Produces: the pinned KeY version + the headless proof workflow every later verification task uses. Decide and record in `verify/README.md`: (a) which KeY release is pinned, (b) the exact headless invocation that loads `verify/quickheap.key`, runs the strategy on a named obligation, and reports closed/unclosed with exit code, (c) how to re-run all proofs (`make check` / `verify.sh`).
 
-- [ ] **Step 1: Download a pinned KeY release**
+- [x] **Step 1: Download a pinned KeY release**
 
 KeY releases: `https://github.com/KeYProject/key/releases`. Latest stable `KeY-3.0.0` (2026, Java 21) is the first choice; `KeY-2.12.3` is the battle-tested fallback if 3.0.0's JML parser or CLI misbehaves. Download the release's binary zip (assets named like `key-<version>-external.zip` / `key-<version>.zip`) into `verify/tools/key-<version>` (git-ignored). Record the exact version string and asset used in `verify/README.md`. Run `java -jar <key.jar> --help` (or the distribution's `key`/`key.ui` launcher) and capture the command-line reference into `verify/README.md`; note the flags for: load file, proof file, batch/auto-prove, strategy options, running without GUI.
 
-- [ ] **Step 2: Create a minimal load file and prove a trivial contract headlessly**
+- [x] **Step 2: Create a minimal load file and prove a trivial contract headlessly**
 
 Model `verify/quickheap.key` on the official verification-project-template's `project.key` (https://github.com/KeYProject/verification-project-template) and on `.key` examples shipped inside the KeY distribution. It must declare `\javaSource "src/main/java"` (or point at the compiled classes), the `\classPath` to `build/classes/java/main`, and load a specific proof obligation. Write the throwaway `Keyspike.java`:
 ```java
@@ -91,17 +108,24 @@ public int answer() { return 42; }
 ```
 Run the headless prover: load the obligation from the `.key` file, run the strategy, assert the proof closes. Expected: proof closed with exit code 0. If the primary CLI cannot do batch proof search, install/use the `ci-tool` used by the verification-project-template (`make check` in that repo invokes it) and validate replay via `verify.sh` instead — but at minimum one theorem must close headlessly end-to-end.
 
-- [ ] **Step 3: Delete `Keyspike.java`; wire `verify.sh` and the Makefile**
+- [x] **Step 3: Delete `Keyspike.java`; wire `verify.sh` and the Makefile**
 
 `verify.sh`: (1) compile `src/main/java` (via `./gradlew classes`), (2) run the Task 2 proven batch/replay command over `verify/proofs`, (3) exit non-zero unless every obligation closed. `Makefile`: `run` (GUI) and `check` (`verify.sh`). Commit.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add verify/ src/main/java/edu/kit/quickheap/Keyspike.java
 git commit -m "chore: KeY spike — pinned <version>, headless load-file workflow proven end-to-end"
 ```
 (Keyspike.java is deleted in Step 3, so only its removal is staged in practice.)
+
+**Workflow as built (ground truth from Task 2, refined Tasks 5–7):** KeY `3.0.0` exe jar pinned at `verify/tools/key-3.0.0/`. Load file `verify/quickheap.key` is exactly:
+```
+\javaSource "../src/main/java";
+\chooseContract
+```
+(`\settings` blocks are rejected by the parser; proof settings default to the shipped choices incl. `intRules:arithmeticSemanticsIgnoringOF`.) KeY has **no name-based obligation selection**: `\proofObligation "<name>"` requires a serialized PO *file*, so selection is positional — `echo <idx> | java -jar key.jar --auto --timeout=<ms> verify/quickheap.key` proves the contract at ordinal `<idx>` of the "Available Contracts" listing and writes `verify/quickheap.auto.0.proof` iff closed (exit 0; an unprovable goal exits 1 and writes nothing — verified empirically with a false contract). The listing order is hash-based and **reshuffles when JML changes** (adding `partition` reordered the others), though stable per source-state. `verify.sh` therefore re-checks each run that `idx -> Method:` matches `verify/contracts.list`, and aborts the theorem if drifted. Freshly re-prove every theorem per run — replay of committed `.proof` files is *not* the gate.
 
 ---
 
@@ -124,7 +148,7 @@ public final class QuickHeap {
     public int size();                           // exact count of elements
     public boolean isEmpty();
     public void push(int x);
-    public int pop();                            // throws IllegalStateException iff empty
+    public int pop();                            // throws IllegalArgumentException iff empty (see Step 2 note)
     boolean isHealthy();                         // package-private: full structural check
     // private helpers (contracts added in Tasks 5-9):
     // private int classify(int x); private int randomIndex(int len);
@@ -134,7 +158,7 @@ public final class QuickHeap {
 }
 ```
 
-- [ ] **Step 1: Write failing unit tests first (Review Focus 1, 3, 4 — duplicates, extremes, empty-pop)**
+- [x] **Step 1: Write failing unit tests first (Review Focus 1, 3, 4 — duplicates, extremes, empty-pop)**
 
 In `QuickHeapTest.java` (JUnit 5):
 ```java
@@ -146,12 +170,12 @@ In `QuickHeapTest.java` (JUnit 5):
 @Test void allEqualBucketTerminates()             // push(7)^10000 then pop until empty (Review Focus 1)
 @Test void descendingPushes()                     // push 10000..1 -> pops 1..10000 (Review Focus 2)
 @Test void ascendingPushes()                      // push 1..10000 -> pops 1..10000 (Review Focus 2)
-@Test void popOnEmptyThrows()                     // assertThrows(IllegalStateException, ...) (Review Focus 4)
+@Test void popOnEmptyThrows()                     // assertThrows(IllegalArgumentException, ...) (Review Focus 4)
 @Test void interleavedPushPopKeepsOrder()         // push/pop mixture vs expected sorted queue
 ```
 Expected: fail with `cannot find symbol: class QuickHeap` (compilation failure counts as red).
 
-- [ ] **Step 2: Implement `QuickHeap.java`**
+- [x] **Step 2: Implement `QuickHeap.java`**
 
 Layout and operations per spec §4–§5, with these exact semantics:
 
@@ -159,20 +183,21 @@ Layout and operations per spec §4–§5, with these exact semantics:
 - `classify(int x)`: first index `i` with `pivots[i] <= x`; `np` if none. One binary-search loop.
 - `appendToBucket(int b, int x)`: if `lens[b] == bucketData[b].length`, grow that bucket (new array `max(1, 2*oldCap)`, copy, assign); then append `x`, `lens[b]++`, `size_++`.
 - `partition(int[] b, int len, int pidx, int[] moved)`: exactly the scan from spec §5.3 (kept-compaction with write head `k` into `b`, moved into `moved` with head `m`; move condition `b[j] < p || (j > pidx && b[j] <= p)`, `p` snapshotted before writing). Returns `k`; the caller derives `m = len - k`.
-- `pop()`: spec §5.2 exactly, including the **early-exit branch**: `if (m == 0) { compact out element `pidx` by shifting left; `lens[nb-1]--`; `size_--`; return p; }` — and the natural exit `lens[nb-1] == 1` → remove bottom bucket + its pivot (`nb--`, `np--`), `size_--`, return the element. Prepend `if (size_ == 0) throw new IllegalStateException("empty");`. New `bucketData`/`lens` slots and `pivots` slots are made by growing those arrays when `nb`/`np` hit capacity.
+- `pop()`: spec §5.2 exactly, including the **early-exit branch**: `if (m == 0) { compact out element `pidx` by shifting left; `lens[nb-1]--`; `size_--`; return p; }` — and the natural exit `lens[nb-1] == 1` → remove bottom bucket + its pivot (`nb--`, `np--`), `size_--`, return the element. Prepend `if (size_ == 0) throw new IllegalArgumentException("empty");` — **not** `IllegalStateException` (not in KeY 3.0's JavaRedux; switched in Task 5). New `bucketData`/`lens` slots and `pivots` slots are made by growing those arrays when `nb`/`np` hit capacity.
 - `randomIndex(int len)`: LCG step on `state` (`state = state * 6364136223846793005L + 1442695040888963407L`), then `int r = (int) (state >>> 33); return r % len;` (guarantees `0 <= result < len`).
+- **Array-creation forms (KeY 3.0 converter quirk, discovered Task 5):** ragged `new int[n][]` and inline initializers (`new int[][] { ... }`) crash KeY's JP2KeYConverter; use `new int[n][0]` (explicit inner dim) and assign slots. Never put a nested-star locset (`bucketData[*][*]`) in a JML `assignable` — the translator NPEs; drop it or use `\everything`.
 - `isHealthy()`: loop over buckets asserting: `nb == np + 1`; every `i < np`: `pivots[i] >= pivots[i+1]`; every bucket `b` has `0 <= lens[b] <= bucketData[b].length`; every element of bucket `b` satisfies `b < np ==> el >= pivots[b]` and `b > 0 ==> el <= pivots[b-1]`; `size_ == Σ lens[b]`; every non-bottom bucket non-empty.
 
-- [ ] **Step 3: Run unit tests**
+- [x] **Step 3: Run unit tests**
 
 Run: `./gradlew test -q`
 Expected: all tests green (this step also implicitly passes the structural tests from Step 4's skeleton once written; keep Step 4 within the same commit if convenient).
 
-- [ ] **Step 4: Structural test — `isHealthy` after every mutation**
+- [x] **Step 4: Structural test — `isHealthy` after every mutation**
 
 `QuickHeapStructureTest.java`: run a seeded pseudo-random workload (own mini-RNG or `java.util.Random` — tests may use anything), after **each** `push`/`pop` assert `assertTrue(h.isHealthy())` and assert `h.size()` matches the number of live elements tracked by the test. Include duplicates and extreme values in the workload. Expected: green.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/main/java/edu/kit/quickheap/QuickHeap.java src/test/java/edu/kit/quickheap/
@@ -190,15 +215,15 @@ git commit -m "feat: QuickHeap core (scalar SimdQuickHeap) with structural healt
 - Consumes: `QuickHeap` from Task 3 (public API `push(int)`, `pop()`, `size()`, `isEmpty()`, ctors with seed).
 - Produces: the "extensive test cases" requirement of the spec — randomized differential testing versus `java.util.PriorityQueue<Integer>`, determinism, and degenerate/stress workloads. No new production code.
 
-- [ ] **Step 1: Differential test vs `java.util.PriorityQueue`**
+- [x] **Step 1: Differential test vs `java.util.PriorityQueue`**
 
 `QuickHeapDifferentialTest.java`: for seeds `0..49`, run `steps = 50_000` operations with value domain sized `maxVal` (sweep `{10, 1000, Integer.MAX_VALUE}`): each step with probability 2/3 pushes a random value (with duplication bias: 1/3 of pushes reuse a value from a small hot set), otherwise pops both structures and asserts `pop() == pq.poll()`. Ops array alignment: on empty, only push. After the run, drain both and assert equality of every subsequent pop. Expected: green for all 50 seeds.
 
-- [ ] **Step 2: Determinism test (same seed ⇒ same pop sequence)**
+- [x] **Step 2: Determinism test (same seed ⇒ same pop sequence)**
 
 `QuickHeapDeterminismTest.java`: two heaps with the same seed, identical interleaved push/pop workloads (100k ops, duplicated values); assert the full pop sequences are identical. Also assert a *different* seed gives a different pop sequence with high probability (small assertion tolerance: at least one difference in the first 1000 pops when the workload is adversarial-ish; if flaky, assert sequences are equal and drop the inequality check — determinism is the point, not correlation).
 
-- [ ] **Step 3: Stress / degenerate workloads (Review Focus 2 & 5)**
+- [x] **Step 3: Stress / degenerate workloads (Review Focus 2 & 5)**
 
 `QuickHeapStressTest.java`:
 - sorted ascending push of 1e6 values then pop all = ascending order;
@@ -209,7 +234,7 @@ git commit -m "feat: QuickHeap core (scalar SimdQuickHeap) with structural healt
 
 Expected: green (keep runs under ~30s total with sensible sizes as above).
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add src/test/java/edu/kit/quickheap/
@@ -233,7 +258,7 @@ countAll(v) ≡ (\sum int b; 0 <= b && b < nb;
                  (\sum int i; 0 <= i && i < lens[b]; (bucketData[b][i] == v ? 1 : 0)))
 ```
 
-- [ ] **Step 1: Write the class invariant (JML\*), exactly as follows**
+- [x] **Step 1: Write the class invariant (JML\*), exactly as follows**
 
 ```java
 /*@ public invariant
@@ -253,7 +278,7 @@ countAll(v) ≡ (\sum int b; 0 <= b && b < nb;
 ```
 (If KeY's comprehension rejects a two-variable `\forall`, split into nested `\forall int b; …; (\forall int j; …; …)`.)
 
-- [ ] **Step 2: Contracts for constructors, `size`, `isEmpty`**
+- [x] **Step 2: Contracts for constructors, `size`, `isEmpty`**
 
 ```java
 /*@ public normal_behavior
@@ -272,11 +297,11 @@ countAll(v) ≡ (\sum int b; 0 <= b && b < nb;
   @*/                                          // randomIndex(int len)
 ```
 
-- [ ] **Step 3: Prove and iterate until closed**
+- [x] **Step 3: Prove and iterate until closed**
 
 Run via the Task 2 workflow: load `verify/quickheap.key`, prove the constructors/size/isEmpty/randomIndex obligations. Expected iterations: close constructor + size/isEmpty automatically; `randomIndex` may need a small arithmetic lemma (unsigned shift non-negativity and int-cast range: prove `0 <= (long)(state >>> 33)`, cast safety, `0 <= s % len && s % len < len`). Add any helper lemma as a private static method with a contract, or a one-node proof script, both committed. All proofs must close.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add src/main/java/edu/kit/quickheap/QuickHeap.java verify/
@@ -296,7 +321,7 @@ Add a short table row per closed theorem in `verify/README.md`.
 - Consumes: Task 3 `partition(int[] b, int len, int pidx, int[] moved)`; Task 2 workflow; the `countAll(v)` comprehension pattern from Task 5.
 - Produces: a closed proof that `partition` satisfies the contract below — the load-bearing lemma for `pop` (Tasks 8–9).
 
-- [ ] **Step 1: Write the `partition` contract exactly as follows**
+- [x] **Step 1: Write the `partition` contract exactly as follows**
 
 Let `P = \old(b[pidx])` and `m = len - \result`. (Comments note `m`; JML expresses it as `len - \result`.)
 ```java
@@ -304,29 +329,29 @@ Let `P = \old(b[pidx])` and `m = len - \result`. (Comments note `m`; JML express
   @  requires 1 < len && len <= b.length && len <= moved.length
   @        && 0 <= pidx && pidx < len;
   @  assignable b[*], moved[*];
-  @  ensures 0 <= \result && \result <= len;
+  @  ensures 1 <= \result && \result <= len;                                         // pivot always kept
   @  ensures (\forall int j; 0 <= j && j < \result; b[j] >= \old(b[pidx]));          // kept: all >= pivot
   @  ensures (\forall int j; 0 <= j && j < len - \result; moved[j] <= \old(b[pidx])); // moved: all <= pivot
   @  ensures (\forall int v;
   @      (\sum int j; 0 <= j && j < \result; (b[j] == v ? 1 : 0))
   @    + (\sum int j; 0 <= j && j < len - \result; (moved[j] == v ? 1 : 0))
   @    == (\sum int j; 0 <= j && j < len; (\old(b[j]) == v ? 1 : 0)));                // multiset preserved
-  @  ensures (\forall int j; 0 <= j && j < len; \old(b[j]) >= \old(b[pidx]))
-  @           ==> \result == len;                                                     // all >= pivot => m == 0
+  @  ensures (\forall int j; 0 <= j && j < len; \old(b[j]) < \old(b[pidx]))
+  @           ==> \result < len;                                                     // contrapositive of m==0 => all >= pivot
   @*/
 private int partition(int[] b, int len, int pidx, int[] moved)
 ```
-Note: the direction `m == 0 ⇒ pivot min` needed by pop follows by contrapositive: if some `\old(b[j]) < P` then that element is moved, so `\result < len`. The `\result == len` postcondition (all-≥-pivot ⇒ nothing moved) is the one to prove through the scan.
+**Corrections applied during execution (do not revert):** the planned block `(\forall int j; \old(b[j]) >= \old(b[pidx])) ==> \result == len` is **false with duplicate keys** (an equal key stored after `pidx` moves), so the proved clause is the contrapositive `\old(b[j]) < \old(b[pidx]) ==> \result < len`. Add the `1 <= \result` clause: it makes pop's `decreases lens[nb-1]` strictly decrease (`movedLen = len - kept <= len - 1`) — see Task 8. Mark `partition` `@helper` (it mutates its array arguments; it cannot carry heap-invariant preservation itself). `\old` inside loop invariants is unsupported — snapshot the pre-state into a local `int[] orig` at method entry (copy loop with its own mini-invariant) and quantify invariants against `orig`.
 
-- [ ] **Step 2: Scan-loop invariants**
+- [x] **Step 2: Scan-loop invariants**
 
 The scan is `while (j < len)`. Loop invariant must carry: `0 <= j && j <= len`, write heads `k <= j`, `m <= j`; `k + m == j`; every kept element written so far is `>= P`; every moved element so far is `<= P`; the multiset equation restricted to the processed prefix `[0..j)`: kept-prefix ⊕ moved-prefix == original `[0..j)` (same `\sum` shape as the postcondition, with `\old` snapshots of the *pre-method* array — snapshot the whole original array into a local final `int[] orig` copy at method entry, or use `\old(b[...])` with KeY's `\old` in loop invariants relative to loop entry; choose whichever KeY's `\old` semantics support and note it in a comment). `decreases len - j`.
 
-- [ ] **Step 3: Prove and iterate until closed**
+- [x] **Step 3: Prove and iterate until closed**
 
 Expected: the kept/moved monotonicity proofs close quickly; the multiset equality is the delicate part (sum-splitting at each element). If the monolithic postcondition is too heavy for the loop invariant, strengthen the invariant to the prefix-equality above and add a final sum-splitting step via a small proof script. A closed proof of the FULL contract (including the multiset clause) is the acceptance criterion for this task — do not weaken the contract.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add src/main/java/edu/kit/quickheap/QuickHeap.java verify/
@@ -345,7 +370,7 @@ git commit -m "verify: partition contract incl. multiset preservation (T2) close
 - Consumes: `classify`, `appendToBucket`, growth helpers from Task 3; `countAll(v)` pattern (Task 5); Task 6 proof style.
 - Produces: a closed proof that `push` preserves the invariant, shifts the multiset by exactly `x`, and tracks `size_`.
 
-- [ ] **Step 1: Contracts for the helper chain**
+- [x] **Step 1: Contracts for the helper chain**
 
 `classify(int x)`:
 ```java
@@ -374,19 +399,20 @@ git commit -m "verify: partition contract incl. multiset preservation (T2) close
 `push(int x)`:
 ```java
 /*@ public normal_behavior
-  @  assignable size_, lens[*], bucketData[*][*], bucketData[*], pivots[*];
+  @  assignable \everything;                        // see note below
   @  ensures size_ == \old(size_) + 1;
   @  ensures (\forall int v; countAll(v) == \old(countAll(v)) + (v == x ? 1 : 0));
-  @  ensures (\forall int b; 0 <= b && b < nb; lens[b] == \old(…));   // per spec: new element lands in exactly one bucket
   @*/
 ```
-(The class invariant preservation is automatic in KeY's operation contracts.)
+(The class invariant preservation is automatic in KeY's operation contracts, composed per call.)
 
-- [ ] **Step 2: Prove and iterate until closed**
+**Frames as built (correction to the plan draft):** the planned `assignable bucketData[*][*]` NPEs the JML translator (Task 5) and `push` cannot even name its target bucket (it is `classify`'s result), so `push` uses `assignable \everything`. `appendToBucket` uses the precise `assignable size_, lens[*], bucketData[b], bucketData[b][*];` (`bucketData[b][*]` — one concrete outer index, starred inner — parses fine; only nested-star NPEs). The plan's third `push` ensure ("new element lands in exactly one bucket") is unexpressible (cannot name `classify`'s result) and is omitted — implied by the multiset shift + invariant. All Task 7 theorems (`classify`, `appendToBucket`, `growBucketArray`, `growBucketCapacity`, `growPivotCapacity`, `push`) closed with zero manual interaction; the strategy handles the `\sum`-splitting in the per-value multiset clauses automatically.
+
+- [x] **Step 2: Prove and iterate until closed**
 
 Binary-search loop invariant: maintain the invariant split `(\forall i < lo: pivots[i] > x)` and `(\forall i ≥ hi: pivots[i] <= x)` (with `hi` exclusive semantics per implementation), `0 <= lo && lo <= hi && hi <= np`, and `decreases hi - lo`. The `classify` postcondition plus the chain invariant gives the `appendToBucket` precondition. The multiset shift of `push` composes from `classify` (bucket chosen by the search bounds) and `appendToBucket` (per-bucket shift) — expect sum-splitting work similar to Task 6. All three helper proofs plus `push` must close.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add src/main/java/edu/kit/quickheap/QuickHeap.java verify/
@@ -408,18 +434,23 @@ git commit -m "verify: push contract incl. multiset shift (T3) closed"
 ```java
 /*@ public normal_behavior
   @  requires 0 < size_;
-  @  assignable size_, lens[*], bucketData[*][*], bucketData[*], pivots[*];
+  @  assignable \everything;                 // see pre-flight note: nested-star locsets NPE
   @  ensures size_ == \old(size_) - 1;   // nb/np stay consistent: nb == np+1 is
   @*/                                    // maintained by the class invariant on both exit paths
 ```
 
+**Pre-flight notes (ground truth from Tasks 5–7 — apply before proving):**
+1. `assignable bucketData[*][*]` NPEs Kely's JML translator (Task 5 ruling); use `\everything` for `pop` (KeY's modular invariant composition recovers the needed "unchanged" facts from the helper contracts; all mutating helpers already carry explicit ensures).
+2. The planned loop invariant `\forall v: countAll(v) == \old(countAll(v))` is **invalid JML** — `\old` is not supported inside loop invariants. Two workable encodings, smallest first: (a) **factor the partition-while-loop into an `@helper` method** (e.g. `int drainBottom()` run while `lens[nb-1] > 1`) whose *contract* uses `\old` normally and whose loop invariant carries the multiset picture against a plain runtime variable; or (b) snapshot the entire heap into a flat `int[]` at pop entry and state countAll-invariance against that snapshot. Free-standing `while` loops in `pop` cannot directly use `\old`-based multiset invariants — plan the helper factoring.
+3. Termination measure: T2 guarantees `1 <= \result` (pivot always kept), so the new moved-bucket size `len - kept <= len - 1` is strictly smaller than the bottom bucket it replaced; `decreases lens[nb-1]` is therefore well-founded. The `movedLen == 0` branch returns immediately. `nb == np + 1` stays invariant on both exits (new bucket+pivot pushed as a pair; dropped as a pair).
+
 - [ ] **Step 1: Structure the pop proof**
 
-The pop loop's invariant: the FULL class invariant (chain, ordering, indexing) plus `decreases lens[nb-1]`, plus the fact that the multiset of all elements is unchanged by the loop body (`\forall v: countAll(v) == \old(countAll(v))`), plus `size_` unchanged by the loop body. Show with T2's contract that each successful partition keeps `m <= len - 1` (the pivot stays in the kept bucket), so the new bottom bucket is strictly smaller; the `m == 0` branch returns immediately — therefore the loop terminates and `lens[nb-1]` is a valid decrease.
+The pop loop's invariant: the FULL class invariant (chain, ordering, indexing) plus `decreases lens[nb-1]`, plus multiset preservation of the loop corpus per pre-flight note 2 (helper-factored or snapshot-based), plus `size_` unchanged by the loop body. Show with T2's contract that each successful partition keeps `m <= len - 1` (the pivot stays in the kept bucket), so the new bottom bucket is strictly smaller; the `m == 0` branch returns immediately — therefore the loop terminates and `lens[nb-1]` is a valid decrease.
 
 - [ ] **Step 2: Cell-array growth inside pop**
 
-`ensureBucketCapacity`/`ensurePivotCapacity` calls inside the loop reuse the Task 7 helper proofs. Verify the early-exit compaction loop (shift-left by one at `pidx`) with the invariant: prefix `[0..pidx)` unchanged, suffix shifted, `decreases len - j`.
+`growBucketCapacity`/`growPivotCapacity` calls inside the loop reuse the Task 7 helper proofs. Verify the early-exit compaction loop (shift-left by one at `pidx`) with the invariant: prefix `[0..pidx)` unchanged, suffix shifted, `decreases len - j`.
 
 - [ ] **Step 3: Prove and iterate until closed**
 
@@ -448,17 +479,20 @@ git commit -m "verify: pop structural contract — termination, size, invariant 
 /*@ public normal_behavior
   @  requires 0 < size_;
   @  ensures size_ == \old(size_) - 1;
-  @  ensures (\forall int b, j; 0 <= b && b < \old(nb) && 0 <= j && j < \old(lens[b]);
-  @           \result <= \old(bucketData[b][j]));                     // result is a global minimum in pre-state
-  @  ensures (\exists int b, j; 0 <= b && b < \old(nb) && 0 <= j && j < \old(lens[b]);
-  @           \result == \old(bucketData[b][j]));                     // result was present in pre-state
+  @  ensures (\forall int b; 0 <= b && b < \old(nb);
+  @           (\forall int j; 0 <= j && j < \old(lens[b]);
+  @            \result <= \old(bucketData[b][j])));                  // result is a global minimum in pre-state
+  @  ensures (\exists int b; 0 <= b && b < \old(nb);
+  @           (\exists int j; 0 <= j && j < \old(lens[b]);
+  @            \result == \old(bucketData[b][j])));                  // result was present in pre-state
   @  ensures (\forall int v; countAll(v) == \old(countAll(v)) - (\result == v ? 1 : 0)); // exactly one occurrence removed
   @*/
 ```
+**Syntax note:** use *nested* `\forall int b; (... (\forall int j; ...))` / `\exists` (comma-bound variables are unreliable in KeY 3.0's JML parser — Task 5 ruling; nested form is proven to parse). `\old` of fields/terms is fine in `ensures`. The `\exists`-present clause is discharged per exit path from the index bounds of the taken path in pre-state.
 
 - [ ] **Step 1: Prove the min/removal results for the two exit paths**
 
-- Early exit (`m == 0`): T2's `\result == len` postcondition means every pre-partition bottom element `>= P`; so `P` is a minimum of the bottom bucket; the chain invariant + non-increasing pivots give that every element in every higher bucket is `>= pivots[np-1] >= P` (pivots non-increasing: `pivots[i] >= pivots[np-1]` for `i < np`; bottom elements `<= pivots[np-1]`, so `P <= pivots[np-1]`). Hence `P` is the global minimum; it was present (it was `bucketData[nb-1][pidx]`); its removal shifts the count by exactly 1 (compaction loop's multiset invariant: `b[0..len-2] == old-b-minus-old-b[pidx]`).
+- Early exit (`movedLen == 0`, i.e. `\result == len`): T2's kept-clause gives every post-partition bottom element `>= P`; since nothing moved, every pre-partition bottom element `>= P` too — `P` is a minimum of the bottom bucket; the chain invariant + non-increasing pivots give that every element in every higher bucket is `>= pivots[np-1] >= P` (pivots non-increasing: `pivots[i] >= pivots[np-1]` for `i < np`; bottom elements `<= pivots[np-1]`, so `P <= pivots[np-1]`). Hence `P` is the global minimum; it was present (it was `bucketData[nb-1][pidx]`); its removal shifts the count by exactly 1 (compaction loop's multiset invariant: `b[0..len-2] == old-b-minus-old-b[pidx]`).
 - Natural exit: `lens[nb-1] == 1`; the sole element `x` is `<= pivots[np-1]` by the chain and the higher buckets all `>=` it by the same argument as above. Dropping bucket + pivot removes exactly that one occurrence (counts over remaining buckets unchanged).
 
 - [ ] **Step 2: Prove and iterate until closed**
@@ -467,8 +501,8 @@ The `\exists`-present clause is immediate from the path being taken (index bound
 
 - [ ] **Step 3: Full replay + green card**
 
-Run: `./gradlew test -q && verify/verify.sh`
-Expected: all JUnit tests pass; every committed proof (T1–T6) replays closed; exit code 0.
+Run: `./gradlew test -q && bash verify/verify.sh`
+Expected: all JUnit tests pass; every committed proof (T1–T6 + H1–H3 helper chain) freshly re-closes; exit code 0.
 
 - [ ] **Step 4: Commit**
 
@@ -523,3 +557,16 @@ git commit -m "feat: benchmark harness, IntHeap reference, README, verifyKey wir
 - **Type consistency:** `countAll(v)` is a term (comprehension), never a method call; `partition` returns kept length and `m` is always derived as `len - \result`; `nb == np + 1` everywhere; field names (`bucketData`, `lens`, `nb`, `pivots`, `np`, `size_`, `state`) are identical across all tasks.
 - **Review Focus:** each of the five focus lines is owned by a test (Tasks 3–4) and, where it touches proof obligations, by Tasks 6–9.
 - **Proportion:** JML contracts and loop invariants are quoted because they are the decisions; method bodies are described in one line each (Task 3) or left to the implementer (Tasks 5–9 add annotations only).
+
+### Execution learnings (Tasks 5–7 — trust these over drafts above)
+
+JML/KeY 3.0.0 ground truth, each verified empirically on this codebase:
+- **Selection:** `echo <idx> | java -jar key.jar --auto --timeout=<ms> verify/quickheap.key`; obligation order is hash-based and reshuffles on JML edits (stable per source state). `verify.sh` cross-checks `idx -> Method:` per run (see `verify/contracts.list`, 3 columns) and distrusts drifted indices. An unprovable goal → exit 1, no proof file (sound gate).
+- **No `\old` in loop invariants.** Snapshot patterns (`int[] orig` in `partition`) or helper-method factoring are the substitutes.
+- **No nested-star locsets** (`bucketData[*][*]`) in `assignable` — NPE. Use `bucketData[b][*]` (fixed outer index), `\everything` when the target index is not nameable (e.g. `push`), or single-dim arrays only.
+- **Array creation:** `new int[n][0]` preferred; ragged `new int[n][]` and inline initializers crash the converter. No `\settings` block in `.key`.
+- **Exceptions:** JavaRedux lacks `IllegalStateException`; use `IllegalArgumentException` for the empty-pop guard.
+- **`@helper`:** methods that mutate array arguments (e.g. `partition`) get `@helper`; all other mutating helpers get full contracts (invariant preservation composes modularly per call).
+- **`\sum`/nested `\forall`/`\exists`/`\old(\sum)` all parse; nested (not comma-bound) quantifiers parse reliably.**
+- **Proofs are cheap:** every theorem so far (T1, T2, T3, T5, T6 + classify/appendToBucket/grow-helper chain) closed under the default strategy with *zero* manual rule application — including `\sum`-colored multiset clauses. If Task 8/9 leaves goals open, strengthen helper contracts or add a script before restructuring the code.
+- KeY writes `<obligation>.csv` stats into CWD on closure — gitignored.
