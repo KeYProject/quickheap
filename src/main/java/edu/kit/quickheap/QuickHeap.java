@@ -36,6 +36,7 @@ public final class QuickHeap {
     //@          && (0 < b ==> (bucketData[b][j] <= pivots[b-1]))))
     //@   && size_ == (\sum int b; 0 <= b && b < nb; lens[b])
     //@   && (\forall int b; 0 <= b && b + 1 < nb; 1 <= lens[b])
+    //@   && (0 < size_ ==> 1 <= lens[nb - 1])
     //@   && (size_ == 0 <==> (nb == 1 && lens[0] == 0));
 
     /** Default seed for the pseudo-random pivot source. */
@@ -121,10 +122,83 @@ public final class QuickHeap {
      *
      * @throws IllegalStateException if the heap is empty
      */
+    //@ public normal_behavior
+    //@   requires 0 < size_;
+    //@   assignable \everything;
+    //@   ensures size_ == \old(size_) - 1;
     public int pop() {
         if (size_ == 0) {
             throw new IllegalArgumentException("empty");
         }
+        return drainBottom();
+    }
+
+    /**
+     * The drain phase of {@link #pop()}: while the bottom bucket holds more than one
+     * element, partition it (moving the small side into a fresh bottom bucket below a new
+     * pivot) until it holds exactly one, then remove that element and decrement
+     * {@code size_}. The loop is factored into this non-public helper because the
+     * pre/postconditions (which may use {@code \old}) carry the whole picture — loop
+     * invariants may not use {@code \old}. The {@code helper} annotation suspends KeY's
+     * implicit invariant obligation; the explicit clauses below carry it instead, so
+     * {@code pop()} re-establishes the class invariant through this contract.
+     */
+    //@ helper
+    /*@ private normal_behavior
+      @   requires bucketData != null && lens != null && pivots != null
+      @       && 0 <= np && nb == np + 1
+      @       && bucketData.length >= nb && lens.length >= nb && pivots.length >= np
+      @       && (\forall int b; 0 <= b && b < nb;
+      @            bucketData[b] != null && 0 <= lens[b] && lens[b] <= bucketData[b].length)
+      @       && (\forall int i; 0 <= i && i + 1 < np; pivots[i] >= pivots[i+1])
+      @       && (\forall int b; 0 <= b && b < nb;
+      @            (\forall int j; 0 <= j && j < lens[b];
+      @              (b < np ==> (pivots[b] <= bucketData[b][j]))
+      @              && (0 < b ==> (bucketData[b][j] <= pivots[b-1]))))
+      @       && size_ == (\sum int b; 0 <= b && b < nb; lens[b])
+      @       && (\forall int b; 0 <= b && b + 1 < nb; 1 <= lens[b])
+      @       && (0 < size_ ==> 1 <= lens[nb - 1])
+      @       && (size_ == 0 <==> (nb == 1 && lens[0] == 0))
+      @       && 0 < size_;
+      @   assignable \everything;
+      @   ensures bucketData != null && lens != null && pivots != null
+      @       && 0 <= np && nb == np + 1
+      @       && bucketData.length >= nb && lens.length >= nb && pivots.length >= np
+      @       && (\forall int b; 0 <= b && b < nb;
+      @            bucketData[b] != null && 0 <= lens[b] && lens[b] <= bucketData[b].length)
+      @       && (\forall int i; 0 <= i && i + 1 < np; pivots[i] >= pivots[i+1])
+      @       && (\forall int b; 0 <= b && b < nb;
+      @            (\forall int j; 0 <= j && j < lens[b];
+      @              (b < np ==> (pivots[b] <= bucketData[b][j]))
+      @              && (0 < b ==> (bucketData[b][j] <= pivots[b-1]))))
+      @       && size_ == (\sum int b; 0 <= b && b < nb; lens[b])
+      @       && (\forall int b; 0 <= b && b + 1 < nb; 1 <= lens[b])
+      @       && (0 < size_ ==> 1 <= lens[nb - 1])
+      @       && (size_ == 0 <==> (nb == 1 && lens[0] == 0))
+      @       && size_ == \old(size_) - 1;
+      @*/
+    private int drainBottom() {
+        int origSize = size_;
+        /*@ loop_invariant
+          @   bucketData != null && lens != null && pivots != null
+          @   && 0 <= np && nb == np + 1
+          @   && bucketData.length >= nb && lens.length >= nb && pivots.length >= np
+          @   && (\forall int b; 0 <= b && b < nb;
+          @        bucketData[b] != null && 0 <= lens[b] && lens[b] <= bucketData[b].length)
+          @   && (\forall int i; 0 <= i && i + 1 < np; pivots[i] >= pivots[i+1])
+          @   && (\forall int b; 0 <= b && b < nb;
+          @        (\forall int j; 0 <= j && j < lens[b];
+          @          (b < np ==> (pivots[b] <= bucketData[b][j]))
+          @          && (0 < b ==> (bucketData[b][j] <= pivots[b-1]))))
+          @   && size_ == (\sum int b; 0 <= b && b < nb; lens[b])
+          @   && (\forall int b; 0 <= b && b + 1 < nb; 1 <= lens[b])
+          @   && (0 < size_ ==> 1 <= lens[nb - 1])
+          @   && (size_ == 0 <==> (nb == 1 && lens[0] == 0))
+          @   && size_ == origSize && 0 < origSize
+          @   && 1 <= lens[nb - 1];
+          @ assignable \everything;
+          @ decreases lens[nb - 1];
+          @*/
         while (lens[nb - 1] > 1) {
             int len = lens[nb - 1];
             int[] b = bucketData[nb - 1];
@@ -136,6 +210,25 @@ public final class QuickHeap {
             if (movedLen == 0) {
                 // Partition moved nothing: every element is >= p (equal ones only before the
                 // pivot), so p is a minimum of the bottom bucket — hence a global minimum.
+                int[] ob = new int[len];
+                /*@ loop_invariant 0 <= c && c <= len && ob.length == len
+                  @   && (\forall int t; 0 <= t && t < c; ob[t] == b[t]);
+                  @ assignable ob[*];
+                  @ decreases len - c;
+                  @*/
+                for (int c = 0; c < len; c++) {
+                    ob[c] = b[c];
+                }
+                /*@ loop_invariant
+                  @   0 <= pidx && pidx <= j && j + 1 <= len && ob.length == len
+                  @   && (\forall int t; 0 <= t && t < pidx; b[t] == ob[t])
+                  @   && (\forall int t; pidx <= t && t < j; b[t] == ob[t + 1])
+                  @   && (\forall int t; j <= t && t < len; b[t] == ob[t])
+                  @   && (0 < np ==>
+                  @       (\forall int t; 0 <= t && t < len; ob[t] <= pivots[np - 1]));
+                  @ assignable b[*];
+                  @ decreases len - 1 - j;
+                  @*/
                 for (int j = pidx; j + 1 < len; j++) {
                     b[j] = b[j + 1];
                 }
