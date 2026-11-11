@@ -22,3 +22,6 @@ verify/tools/
 
 # verify.sh scratch
 verify/proofs/.verify-summary.tsv
+
+# KeY proof statistics
+*.JML normal_behavior operation contract.*.csv

@@ -71,7 +71,7 @@ Compare what is verified (theorem table) in `README.md`.
 | T6 | `size()`: `\result == size_` | `verify/proofs/size.proof` | closed |
 | T6 | `isEmpty()`: `\result == (size_ == 0)` | `verify/proofs/isEmpty.proof` | closed |
 | T1 | `randomIndex(len)`: `0 <= \result < len`, as `1 <= len` | `verify/proofs/randomIndex.proof` | closed |
-| T2 | `partition`: kept/moved bounds, multiset preservation, `m==0 ⇒ pivot is min` | `verify/proofs/partition.proof` | pending (task 6) |
+| T2 | `partition`: kept/moved bounds, multiset preservation, `m==0 ⇒ pivot is min` | `verify/proofs/partition.proof` | closed |
 | T3 | `push`: invariant, size exact, multiset shift `+(v==x)` | `verify/proofs/push.proof` | pending (task 7) |
 | T4 | `pop`: termination, size exact, result is global min, multiset shift `-(v==\result)` | `verify/proofs/pop.proof` | pending (tasks 8-9) |
 

@@ -79,7 +79,7 @@
 // 
 {
     "class" : "de.uka.ilkd.key.proof.init.FunctionalOperationContractPO",
-    "contract" : "edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::size()].JML normal_behavior operation contract.0",
-    "name" : "edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::size()].JML normal_behavior operation contract.0"
+    "contract" : "edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::isEmpty()].JML normal_behavior operation contract.0",
+    "name" : "edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::isEmpty()].JML normal_behavior operation contract.0"
 }
 

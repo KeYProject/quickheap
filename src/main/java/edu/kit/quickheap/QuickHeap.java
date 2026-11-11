@@ -286,10 +286,51 @@ public final class QuickHeap {
      * @return the number of kept elements {@code k}; the caller derives the number of moved
      *         elements as {@code len - k}.
      */
+    //@ helper
+    /*@ private normal_behavior
+      @   requires 1 < len && len <= b.length && len <= moved.length
+      @       && 0 <= pidx && pidx < len;
+      @   assignable b[*], moved[*];
+      @   ensures 1 <= \result && \result <= len;
+      @   ensures (\forall int j; 0 <= j && j < \result; b[j] >= \old(b[pidx]));
+      @   ensures (\forall int j; 0 <= j && j < len - \result; moved[j] <= \old(b[pidx]));
+      @   ensures (\forall int v;
+      @       (\sum int j; 0 <= j && j < \result; (b[j] == v ? 1 : 0))
+      @     + (\sum int j; 0 <= j && j < len - \result; (moved[j] == v ? 1 : 0))
+      @     == (\sum int j; 0 <= j && j < len; (\old(b[j]) == v ? 1 : 0)));
+      @   ensures (\forall int j; 0 <= j && j < len;
+      @       \old(b[j]) < \old(b[pidx]) ==> \result < len);
+      @*/
     private int partition(int[] b, int len, int pidx, int[] moved) {
+        // Snapshot of the pre-partition input; the scan loop reasons against it (KeY's
+        // \old is not usable inside loop invariants, and b is mutated in place).
+        int[] orig = new int[len];
+        /*@ loop_invariant
+          @   0 <= c && c <= len && orig.length == len
+          @   && (\forall int t; 0 <= t && t < c; orig[t] == b[t]);
+          @ assignable orig[*];
+          @ decreases len - c;
+          @*/
+        for (int c = 0; c < len; c++) {
+            orig[c] = b[c];
+        }
         int p = b[pidx];
         int k = 0;
         int m = 0;
+        /*@ loop_invariant
+          @   0 <= j && j <= len && 0 <= k && k <= j && 0 <= m && m <= j && k + m == j
+          @   && p == orig[pidx]
+          @   && (\forall int t; 0 <= t && t < k; b[t] >= p)
+          @   && (\forall int t; 0 <= t && t < m; moved[t] <= p)
+          @   && (\forall int t; j <= t && t < len; b[t] == orig[t])
+          @   && (\forall int t; 0 <= t && t < j && orig[t] < p; 1 <= m)
+          @   && (\forall int v;
+          @        (\sum int t; 0 <= t && t < k; (b[t] == v ? 1 : 0))
+          @      + (\sum int t; 0 <= t && t < m; (moved[t] == v ? 1 : 0))
+          @      == (\sum int t; 0 <= t && t < j; (orig[t] == v ? 1 : 0)));
+          @ assignable b[*], moved[*];
+          @ decreases len - j;
+          @*/
         for (int j = 0; j < len; j++) {
             if (b[j] < p || (j > pidx && b[j] <= p)) {
                 moved[m++] = b[j];

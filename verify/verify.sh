@@ -30,18 +30,40 @@ SUMMARY="$PROOF_DIR/.verify-summary.tsv"
 : > "$SUMMARY"
 fail=0
 
-while read -r idx name; do
+# Cross-check contract indices against KeY's fresh listing. KeY's contract order is
+# deterministic for a fixed source but reshuffles when JML changes (hash-based), so a
+# silent wrong-contract proof would otherwise be possible. contracts.list records the
+# expected method per index; every proof run validates its own listing before being
+# trusted.
+run_sel() { # "$1" = log file to extract the contract listing from
+  sed 's/\x1b\[[0-9;]*m//g' "$1" | awk '
+    /Contract [0-9]+:/ { idx = $NF; gsub(":", "", idx); pending = idx; if (idx > max) max = idx; next }
+    /Method:/ && pending != "" { sub(/^.*Method: /, ""); map[pending] = $0; pending = ""; next }
+    END { for (i = 0; i <= max; i++) print i, map[i] }
+  '
+}
+
+while read -r idx name method; do
   case "$idx" in ''|\#*) continue;; esac
   echo "== proving [$idx] $name =="
   rm -f "$ROOT/verify/quickheap.auto.proof" "$ROOT/verify/quickheap.auto.0.proof"
+  RUNLOG="$(mktemp)"
   if (echo "$idx" | timeout "$GUARD_S" java -Xmx2g -jar "$KEY_JAR" --auto --timeout="$TIME_MS" \
-        "$KEYFILE" >/dev/null 2>&1) && [ -s "$ROOT/verify/quickheap.auto.0.proof" ]; then
+        "$KEYFILE" >"$RUNLOG" 2>&1) && [ -s "$ROOT/verify/quickheap.auto.0.proof" ]; then
+    actual="$(run_sel "$RUNLOG" | awk -v i="$idx" '$1 == i { $1=""; sub(/^ /, ""); print }')"
+    rm -f "$RUNLOG"
+    if [ "$actual" != "$method" ]; then
+      echo "   CONTRACT INDEX DRIFT: [$idx] expected method '$method', listing says '$actual'"
+      fail=1
+      continue
+    fi
     mv -f "$ROOT/verify/quickheap.auto.0.proof" "$PROOF_DIR/$name.proof"
     printf '%s\tclosed\n' "$name" >> "$SUMMARY"
     echo "   OK  -> $PROOF_DIR/$name.proof"
   else
+    rm -f "$RUNLOG"
     printf '%s\tOPEN\n' "$name" >> "$SUMMARY"
-    echo "   FAILED/OPEN"
+    echo "   FAILED/OPEN or NOT CLOSED"
     fail=1
   fi
 done < "$LIST"

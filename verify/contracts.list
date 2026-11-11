@@ -1,7 +1,9 @@
-# contract-index theorem-name
+# contract-index theorem-name expected-method
 # index = position in KeY's "Available Contracts" listing (see output of --auto)
-0 ctor-default
-1 ctor-seeded
-2 isEmpty
-3 randomIndex
-4 size
+# method = "Method:" line for that index; verify.sh cross-checks it to catch drift
+0 ctor-default edu.kit.quickheap.QuickHeap::QuickHeap
+1 ctor-seeded edu.kit.quickheap.QuickHeap::QuickHeap
+2 partition edu.kit.quickheap.QuickHeap::partition
+3 isEmpty edu.kit.quickheap.QuickHeap::isEmpty
+4 size edu.kit.quickheap.QuickHeap::size
+5 randomIndex edu.kit.quickheap.QuickHeap::randomIndex
