@@ -102,6 +102,16 @@ public final class QuickHeap {
     }
 
     /** Inserts {@code x}. */
+    /*@ public normal_behavior
+      @   assignable \everything;
+      @   ensures size_ == \old(size_) + 1;
+      @   ensures (\forall int v;
+      @       (\sum int b2; 0 <= b2 && b2 < nb;
+      @         (\sum int i; 0 <= i && i < lens[b2]; (bucketData[b2][i] == v ? 1 : 0)))
+      @       == \old((\sum int b2; 0 <= b2 && b2 < nb;
+      @         (\sum int i; 0 <= i && i < lens[b2]; (bucketData[b2][i] == v ? 1 : 0))))
+      @         + (v == x ? 1 : 0));
+      @*/
     public void push(int x) {
         appendToBucket(classify(x), x);
     }
@@ -206,6 +216,12 @@ public final class QuickHeap {
      * Returns the index of the bucket {@code x} belongs to: the first index
      * {@code i < np} with {@code pivots[i] <= x}, or {@code np} (bottom) if none.
      */
+    //@ private normal_behavior
+    //@   assignable \nothing;
+    //@   ensures 0 <= \result && \result <= np;
+    //@   ensures (\result == np) ==> (\forall int i; 0 <= i && i < np; pivots[i] > x);
+    //@   ensures (\result < np) ==> pivots[\result] <= x
+    //@       && (\forall int i; 0 <= i && i < \result; pivots[i] > x);
     private int classify(int x) {
         int lo = 0;
         int hi = np;
@@ -221,6 +237,26 @@ public final class QuickHeap {
     }
 
     /** Appends {@code x} to bucket {@code b}, growing the bucket array if needed. */
+    /*@ private normal_behavior
+      @   requires 0 <= b && b < nb
+      @       && (b < np ==> pivots[b] <= x) && (0 < b ==> x <= pivots[b-1]);
+      @   assignable size_, lens[*], bucketData[b], bucketData[b][*];
+      @   ensures size_ == \old(size_) + 1;
+      @   ensures lens[b] == \old(lens[b]) + 1;
+      @   ensures bucketData[b] != null
+      @       && 0 <= \old(lens[b]) && \old(lens[b]) < bucketData[b].length
+      @       && bucketData[b][\old(lens[b])] == x;
+      @   ensures (\forall int j; 0 <= j && j < \old(lens[b]);
+      @            bucketData[b][j] == \old(bucketData[b][j]));
+      @   ensures (\forall int b2; 0 <= b2 && b2 < nb && b2 != b;
+      @            lens[b2] == \old(lens[b2]));
+      @   ensures (\forall int v;
+      @       (\sum int b2; 0 <= b2 && b2 < nb;
+      @         (\sum int i; 0 <= i && i < lens[b2]; (bucketData[b2][i] == v ? 1 : 0)))
+      @       == \old((\sum int b2; 0 <= b2 && b2 < nb;
+      @         (\sum int i; 0 <= i && i < lens[b2]; (bucketData[b2][i] == v ? 1 : 0))))
+      @         + (v == x ? 1 : 0));
+      @*/
     private void appendToBucket(int b, int x) {
         if (lens[b] == bucketData[b].length) {
             growBucketArray(b);
@@ -231,9 +267,24 @@ public final class QuickHeap {
     }
 
     /** Doubles the array backing bucket {@code b}, preserving its content. */
+    /*@ private normal_behavior
+      @   requires 0 <= b && b < nb && bucketData[b] != null;
+      @   assignable bucketData[b];
+      @   ensures bucketData[b] != null
+      @       && bucketData[b].length == 2 * \old(bucketData[b].length);
+      @   ensures lens[b] == \old(lens[b]) && lens[b] <= bucketData[b].length;
+      @   ensures (\forall int i; 0 <= i && i < \old(bucketData[b].length);
+      @            bucketData[b][i] == \old(bucketData[b][i]));
+      @*/
     private void growBucketArray(int b) {
         int old = bucketData[b].length;
         int[] a = new int[2 * old];
+        /*@ loop_invariant 0 <= i && i <= old && a.length == 2 * old
+          @   && bucketData[b] != null && bucketData[b].length == old
+          @   && (\forall int t; 0 <= t && t < i; a[t] == \old(bucketData[b][t]));
+          @ assignable a[*];
+          @ decreases old - i;
+          @*/
         for (int i = 0; i < old; i++) {
             a[i] = bucketData[b][i];
         }
@@ -241,10 +292,26 @@ public final class QuickHeap {
     }
 
     /** Doubles the outer bucket arrays, preserving all live buckets and lengths. */
+    /*@ private normal_behavior
+      @   assignable bucketData, lens;
+      @   ensures bucketData.length == 2 * \old(bucketData.length)
+      @       && lens.length == 2 * \old(lens.length);
+      @   ensures nb == \old(nb) && np == \old(np) && size_ == \old(size_);
+      @   ensures (\forall int i; 0 <= i && i < nb;
+      @            bucketData[i] == \old(bucketData[i]) && lens[i] == \old(lens[i]));
+      @*/
     private void growBucketCapacity() {
         int n = 2 * bucketData.length;
         int[][] nbuckets = new int[n][0];
         int[] nlens = new int[n];
+        /*@ loop_invariant 0 <= i && i <= bucketData.length
+          @   && nbuckets.length == n && nlens.length == n
+          @   && (\forall int t; 0 <= t && t < i;
+          @       nbuckets[t] == \old(bucketData[t]) && nlens[t] == \old(lens[t]))
+          @   && (\forall int t; i <= t && t < n; nlens[t] == 0);
+          @ assignable nbuckets[*], nlens[*];
+          @ decreases bucketData.length - i;
+          @*/
         for (int i = 0; i < bucketData.length; i++) {
             nbuckets[i] = bucketData[i];
             nlens[i] = lens[i];
@@ -254,9 +321,20 @@ public final class QuickHeap {
     }
 
     /** Doubles the pivot array, preserving the live pivots. */
+    /*@ private normal_behavior
+      @   assignable pivots;
+      @   ensures pivots.length == 2 * \old(pivots.length);
+      @   ensures nb == \old(nb) && np == \old(np) && size_ == \old(size_);
+      @   ensures (\forall int i; 0 <= i && i < np; pivots[i] == \old(pivots[i]));
+      @*/
     private void growPivotCapacity() {
         int n = 2 * pivots.length;
         int[] npivots = new int[n];
+        /*@ loop_invariant 0 <= i && i <= pivots.length && npivots.length == n
+          @   && (\forall int t; 0 <= t && t < i; npivots[t] == \old(pivots[t]));
+          @ assignable npivots[*];
+          @ decreases pivots.length - i;
+          @*/
         for (int i = 0; i < pivots.length; i++) {
             npivots[i] = pivots[i];
         }

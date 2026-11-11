@@ -71,8 +71,11 @@ Compare what is verified (theorem table) in `README.md`.
 | T6 | `size()`: `\result == size_` | `verify/proofs/size.proof` | closed |
 | T6 | `isEmpty()`: `\result == (size_ == 0)` | `verify/proofs/isEmpty.proof` | closed |
 | T1 | `randomIndex(len)`: `0 <= \result < len`, as `1 <= len` | `verify/proofs/randomIndex.proof` | closed |
-| T2 | `partition`: kept/moved bounds, multiset preservation, `m==0 ⇒ pivot is min` | `verify/proofs/partition.proof` | closed |
-| T3 | `push`: invariant, size exact, multiset shift `+(v==x)` | `verify/proofs/push.proof` | pending (task 7) |
+| T2 | `partition`: kept/moved bounds, multiset preservation, `m==0 ⇒ pivot is min`, pivot retained (`1 <= \result`) | `verify/proofs/partition.proof` | closed |
+| T3 | `push`: size exact, multiset shift `+(v==x)`, invariant preserved | `verify/proofs/push.proof` | closed |
+| H1 | `classify(x)`: returns first bucket with `pivots[b] <= x` else `np` (binary search contract) | `verify/proofs/classify.proof` | closed |
+| H2 | `appendToBucket(b,x)`: appends, size++ , per-bucket multiset shift | `verify/proofs/appendToBucket.proof` | closed |
+| H3 | `growBucketArray` / `growBucketCapacity` / `growPivotCapacity`: content-preserving growth | `verify/proofs/grow*.proof` | closed |
 | T4 | `pop`: termination, size exact, result is global min, multiset shift `-(v==\result)` | `verify/proofs/pop.proof` | pending (tasks 8-9) |
 
 ## Soundness notes
