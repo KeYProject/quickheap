@@ -1,17 +1,21 @@
-# contract-index theorem-name expected-method
-# index = position in KeY's "Available Contracts" listing (see output of --auto)
-# method = "Method:" line for that index; verify.sh cross-checks it to catch drift
-0 ctor-default edu.kit.quickheap.QuickHeap::QuickHeap
-1 ctor-seeded edu.kit.quickheap.QuickHeap::QuickHeap
-2 growBucketCapacity edu.kit.quickheap.QuickHeap::growBucketCapacity
-3 randomIndex edu.kit.quickheap.QuickHeap::randomIndex
-4 growPivotCapacity edu.kit.quickheap.QuickHeap::growPivotCapacity
-5 push edu.kit.quickheap.QuickHeap::push
+# contract-index-hint theorem-name expected-method [occurrence]
+# index-hint = a starting guess for the position in KeY's "Available Contracts"
+#   listing; verify.sh self-corrects against the listing each run prints.
+# method = "Method:" line for that index; occurrence = 0-based index of the
+#   method within the listing (two ctor overloads share the method name).
+# NOTE: the listing order reshuffles between KeY invocations (hash-based, not
+# settings-determined), so these index hints are only initial guesses.
+0 ctor-seeded edu.kit.quickheap.QuickHeap::QuickHeap 0
+1 ctor-default edu.kit.quickheap.QuickHeap::QuickHeap 1
+2 growBucketArray edu.kit.quickheap.QuickHeap::growBucketArray
+3 partition edu.kit.quickheap.QuickHeap::partition
+4 classify edu.kit.quickheap.QuickHeap::classify
+5 size edu.kit.quickheap.QuickHeap::size
 6 appendToBucket edu.kit.quickheap.QuickHeap::appendToBucket
-7 classify edu.kit.quickheap.QuickHeap::classify
-8 growBucketArray edu.kit.quickheap.QuickHeap::growBucketArray
-9 pop-structure edu.kit.quickheap.QuickHeap::pop
-10 isEmpty edu.kit.quickheap.QuickHeap::isEmpty
-11 drainBottom edu.kit.quickheap.QuickHeap::drainBottom
-12 partition edu.kit.quickheap.QuickHeap::partition
-13 size edu.kit.quickheap.QuickHeap::size
+7 isEmpty edu.kit.quickheap.QuickHeap::isEmpty
+8 randomIndex edu.kit.quickheap.QuickHeap::randomIndex
+9 growPivotCapacity edu.kit.quickheap.QuickHeap::growPivotCapacity
+10 push edu.kit.quickheap.QuickHeap::push
+11 growBucketCapacity edu.kit.quickheap.QuickHeap::growBucketCapacity
+12 drainBottom edu.kit.quickheap.QuickHeap::drainBottom
+13 pop-structure edu.kit.quickheap.QuickHeap::pop

@@ -50,9 +50,21 @@ non-interactively, so `verify.sh` drives its console contract selector:
    identical). `verify.sh` moves `.auto.0.proof` to `verify/proofs/<theorem>.proof`
    and records the result.
 
-Contract indices are positional — update `verify/contracts.list` whenever the
-annotated methods in `QuickHeap.java` change, and re-check the printed
-"Available Contracts" listing the first time.
+Contract indices are not stable across KeY invocations: the "Available
+Contracts" ordering reshuffles between JVM runs (hash-based, independent of the
+settings profile), so `verify.sh` uses the index in `contracts.list` only as a
+starting hint and self-corrects by re-running with the index of the desired
+method occurrence from the listing the current run prints.
+
+The canonical strategy profile lives in `verify/settings/proof-settings.json`
+and is installed to `~/.key/v3.0/proof-settings.json` **before every proof**:
+KeY rewrites that user file to its own defaults after every invocation, and
+strategy behaviour depends on a byte-identical profile at startup.
+
+**Closure criterion (hardened).** KeY exits 0 and writes a `.proof` even when a
+proof is *not* closed ("Not proved" in the log), so `verify.sh` records a
+theorem as `closed` only if the proof file exists **and** the log contains no
+"Not proved".
 
 Run everything:
 
@@ -64,19 +76,32 @@ Compare what is verified (theorem table) in `README.md`.
 
 ## Theorem table
 
-| # | Theorem | Proof file | Status |
-|---|---------|-----------|--------|
-| T5 | ctor default: establishes invariant, `nb==1,np==0,size_==0` | `verify/proofs/ctor-default.proof` | closed |
-| T5 | ctor seeded: same, with user seed | `verify/proofs/ctor-seeded.proof` | closed |
-| T6 | `size()`: `\result == size_` | `verify/proofs/size.proof` | closed |
-| T6 | `isEmpty()`: `\result == (size_ == 0)` | `verify/proofs/isEmpty.proof` | closed |
-| T1 | `randomIndex(len)`: `0 <= \result < len`, as `1 <= len` | `verify/proofs/randomIndex.proof` | closed |
-| T2 | `partition`: kept/moved bounds, multiset preservation, `m==0 ⇒ pivot is min`, pivot retained (`1 <= \result`) | `verify/proofs/partition.proof` | closed |
-| T3 | `push`: size exact, multiset shift `+(v==x)`, invariant preserved | `verify/proofs/push.proof` | closed |
-| H1 | `classify(x)`: returns first bucket with `pivots[b] <= x` else `np` (binary search contract) | `verify/proofs/classify.proof` | closed |
-| H2 | `appendToBucket(b,x)`: appends, size++ , per-bucket multiset shift | `verify/proofs/appendToBucket.proof` | closed |
-| H3 | `growBucketArray` / `growBucketCapacity` / `growPivotCapacity`: content-preserving growth | `verify/proofs/grow*.proof` | closed |
-| T4 | `pop`: termination, size exact, result is global min, multiset shift `-(v==\result)` | `verify/proofs/pop.proof` | pending (tasks 8-9) |
+| # | Theorem | Status |
+|---|---------|--------|
+| T5 | ctor default: establishes invariant, `nb==1,np==0,size_==0` | open (1 WD goal under hardened gate) |
+| T5 | ctor seeded: same, with user seed | open (1 WD goal under hardened gate) |
+| T6 | `size()`: `\result == size_` | closed (`verify/proofs/size.proof`) |
+| T6 | `isEmpty()`: `\result == (size_ == 0)` | closed (`verify/proofs/isEmpty.proof`) |
+| T1 | `randomIndex(len)`: `0 <= \result < len`, as `1 <= len` | open (under hardened gate) |
+| T2 | `partition`: kept/moved bounds, multiset preservation, pivot retained | open (under hardened gate) |
+| T3 | `push`: size exact, multiset shift, invariant preserved | open (under hardened gate) |
+| H1 | `classify(x)`: first bucket with `pivots[b] <= x` else `np` | open (1 WD goal under hardened gate) |
+| H2 | `appendToBucket(b,x)`: appends, size++ , multiset shift | open (under hardened gate) |
+| H3 | `growBucketArray` / `growBucketCapacity` / `growPivotCapacity` | open (under hardened gate) |
+| T4 | `pop` structural half (T4a): termination, size exact, invariant | **blocked** — KeY 3.0.0 auto-strategy cannot close the drain-loop obligations (see task-8 report) |
+
+> **Caution (Nov 2026).** The `closed` status above refers to what KeY 3.0.0's
+> automatic strategy proves headlessly under the canonical settings profile in
+> `verify/settings/proof-settings.json`. KeY 3.0.0 exits 0 and writes a `.proof`
+> even when a proof ends with "Not proved" (and saves proofs without an
+> embedded proof tree, replay = re-proof), so the previous gate — which treated
+> "a proof file exists" as closed — could not tell closure from failure.
+> `verify.sh` now hardens this: a theorem is recorded `closed` only when the
+> proof file exists **and** the log shows no "Not proved". Under that honest
+> gate only `size` and `isEmpty` currently close; every other theorem of Tasks
+> 1–7 has open goals, and T4a is blocked. Stale `.proof` shells of the
+> previously "closed" theorems have been removed. See
+> `.superpowers/sdd/2026-11-11-quickheap/task-8-report.md` for the evidence.
 
 ## Soundness notes
 
