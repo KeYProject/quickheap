@@ -148,14 +148,27 @@ Acceptance D2: selecting by `--choose-contract "<NAME>"` proves the same obligat
 
 ## 5. Strategy settings (reproducible)
 
+> VERIFIED MECHANISM (key-citool 1.7.0, 2026-11-14): in ci-tool the load file's
+> `\settings { <json-like> }` block IS the settings mechanism — there are no
+> CLI settings flags. Empirically: the block must come FIRST in the `.key`
+> (before `\javaSource`), must NOT end with a trailing `;`, and a `\chooseContract`
+> (or `\proofObligation`) line must follow `\javaSource "...";`. ci-tool loads the
+> settings into the proof (evidence: same `randomIndex` contract yields **80** open
+> goals under `"intRules":"intRules:javaSemantics"` vs **150** under
+> `"intRules":"intRules:arithmeticSemanticsIgnoringOF"`). `~/.key` user settings are
+> NOT consulted by ci-tool (in-code defaults apply unless the `.key` overrides).
+> Strategy-level options live under `"Strategy": { "ActiveStrategy": ..., "options": { <STRATEGY_PROPERTY>KEY : VALUE ... } }`
+> (keys like `QUANTIFIERS_OPTIONS_KEY`, `SPLITTING_OPTIONS_KEY`,
+> `CLASS_AXIOM_OPTIONS_KEY`; see `verify/project.key`, mirror of the canonical
+> header KeY itself emits).
+
 ### 5.1 Sources, precedence (high → low)
 
 1. CLI: `--strategy-option <KEY>=<VALUE>` (repeatable).
 2. CLI: `--settings-file <PATH>`.
-3. Load file: `\settings { ... }` (must be accepted by the parser; currently rejected — E5).
-4. KeY defaults (documented).
-
-`--config-dir <DIR>`: makes KeY read/write ALL user-persistence from `<DIR>` instead of `~/.key`; defaults still apply inside. Runs with `--config-dir` must be byte-reproducible across hosts.
+3. Load file: `\settings { ... }` — **accepted by ci-tool's loader** (verified; parse
+   constraints in §5.2 below).
+4. KeY defaults (documented). `~/.key` is not read by ci-tool in headless runs.
 
 ### 5.2 Settings file format (exact)
 

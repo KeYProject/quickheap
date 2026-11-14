@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Settings-profile sweep for the KeY gate (verify/goalviewer).
+#
+# Tries a list of `\settings { <Choice ...> }` profiles against one theorem
+# (default: growBucketArray — a plain copy loop, so its open-goal count is a
+# clean proxy for how hard the class invariant makes every other contract) and
+# prints closed/open-goal counts, so the strongest profile can be baked into
+# verify/project.key and verify/verify.sh.
+#
+# Usage: bash verify/sweep.sh [contractFilter] [maxSteps]
+set -u
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+CP="$ROOT/verify/tools/key-citool-1.7.0/key-citool-1.7.0-all.jar:$ROOT/verify/goalviewer"
+FILTER="${1:-growBucketArray}"
+STEPS="${2:-100000}"
+SRC="$ROOT/src/main/java"
+LOG="$ROOT/verify/.sweep.csv"
+: > "$LOG"
+
+mkcfg() { # $1=outfile $2=body
+  python3 - "$1" "$2" "$ROOT" <<'EOF'
+import sys
+body = sys.argv[2]
+root = sys.argv[3]
+s = ("\\settings { \"Choice\" : { " + body + " } }\n"
+     "\\javaSource \"" + root + "/src/main/java\";\n"
+     "\\chooseContract\n")
+open(sys.argv[1], 'w').write(s)
+EOF
+}
+
+run() { # $1=label $2=cfgfile
+  local out
+  out="$(timeout 1200 java -Xmx3g -cp "$CP" GoalViewer "$2" "$STEPS" "$FILTER" 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | grep -aE '^   closed=|^SUMMARY|GOAL-CLASSES' | tr '\n' ';')"
+  echo "$1 | $out" | tee -a "$LOG"
+}
+
+# Profile 0: in-code defaults (no settings at all) — baseline
+B0="$LOG".dflt; rm -f "$B0"
+echo "== 0) DEFAULT (in-code) =="
+timeout 1200 java -Xmx3g -cp "$CP" GoalViewer "$SRC" "$STEPS" "$FILTER" 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | grep -aE '^   closed=|^SUMMARY|GOAL-CLASSES' | sed 's/^/DEFAULT | /' | tee -a "$LOG"
+
+# Profiles 1..n via key files (settings first, then \javaSource, then \chooseContract)
+i=1
+for body in \
+  '"intRules":"intRules:javaSemantics"' \
+  '"intRules":"intRules:javaSemantics","assertions":"assertions:off"' \
+  '"intRules":"intRules:javaSemantics","reach":"reach:off"' \
+  '"intRules":"intRules:javaSemantics","assertions":"assertions:off","reach":"reach:off"' \
+  '"intRules":"intRules:javaSemantics","assertions":"assertions:off","reach":"reach:off","runtimeExceptions":"runtimeExceptions:ignore"' \
+  '"intRules":"intRules:javaSemantics","assertions":"assertions:off","programRules":"programRules:Java"' \
+; do
+  f="/tmp/sweep-$i.key"
+  mkcfg "$f" "$body"
+  echo "== $i) $body =="
+  run "$i) $body" "$f"
+  i=$((i+1))
+done
+
+echo "DONE. summary in $LOG"

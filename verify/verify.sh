@@ -16,10 +16,17 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CITOOL_JAR="$ROOT/verify/tools/key-citool-1.7.0/key-citool-1.7.0-all.jar"
 ENTRY="io.github.wadoon.keycitool.CheckerKt"
 SRC_DIR="$ROOT/src/main/java"
+KEY_FILE="$ROOT/verify/project.key"
+# Settings ride in the load file (key-file `\settings`, see verify/README.md §5):
+# prove from verify/project.key when present, else fall back to the source folder.
+INPUT="$ROOT/verify/project.key"
+[ -f "$KEY_FILE" ] || INPUT="$SRC_DIR"
 LIST="$ROOT/verify/contracts.list"
 PROOF_DIR="$ROOT/verify/proofs"
 MAX_STEPS="${KEY_MAX_STEPS:-100000}"   # strategy step budget per theorem
 GUARD_S="${KEY_GUARD_S:-600}"          # wall clock guard per theorem (seconds)
+Z3_FLAG=""
+if [ "${KEY_Z3:-0}" = "1" ]; then Z3_FLAG="--z3"; fi
 
 cd "$ROOT"
 ./gradlew classes -q >/dev/null
@@ -45,16 +52,21 @@ while read -r name theorem; do
   case "$name" in ''|\#*) continue;; esac
   echo "== proving $theorem =="
   RUNLOG="$(mktemp)"
+  SCRIPT_FLAG=""
+  if [ -f "$ROOT/verify/scripts/$theorem.pscript" ]; then
+    SCRIPT_FLAG="--default-script $ROOT/verify/scripts/$theorem.pscript"
+  fi
   set +e
-  OUTPUT="$(timeout "$GUARD_S" java -Xmx3g -cp "$CITOOL_JAR" "$ENTRY" --color=NO \
+  OUTPUT="$(timeout "$GUARD_S" java -Xmx3g -cp "$CITOOL_JAR" "$ENTRY" --color=NO $Z3_FLAG \
+      $SCRIPT_FLAG \
       --auto-mode-max-step "$MAX_STEPS" \
-      --contract "$name" "$SRC_DIR" 2>&1)"
+      --contract "$name" "$INPUT" 2>&1)"
   RC="$?"
   set -e
   printf '%s\n' "$OUTPUT" > "$RUNLOG"
   if [ "$RC" -eq 0 ] && printf '%s\n' "$OUTPUT" | grep -aq "Proof closed"; then
-    printf '%s\tclosed\n' "$theorem" >> "$SUMMARY"
-    echo "   OK   ($(printf '%s\n' "$OUTPUT" | grep -a 'Auto-mode took' | sed 's/.*//;s/^ *//' | tr '\n' ' ') )"
+    printf '%s\tclosed%s\n' "$theorem" "$([ -n "$SCRIPT_FLAG" ] && printf '\t(script)')" >> "$SUMMARY"
+    echo "   OK   ($(printf '%s\n' "$OUTPUT" | grep -a 'Auto-mode took\|Script execution took' | sed 's/.*//;s/^ *//' | tail -1) )"
     rm -f "$RUNLOG"
   else
     printf '%s\tOPEN\n' "$theorem" >> "$SUMMARY"

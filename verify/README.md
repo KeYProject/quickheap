@@ -49,28 +49,55 @@ Verification is driven by `bash verify/verify.sh`, which reads
 `verify/contracts.list` (tab-separated: ci-tool contract name → theorem id) and proves each
 theorem fresh. Gate: exit 0 and per-theorem `Proof closed`.
 
-## Theorem table (honest status, refreshed by `bash verify/verify.sh` on 2026-11-14)
+## Settings are the main lever (verified 2026-11-14)
+
+ci-tool takes settings **only from the load file**. `verify/project.key` carries the full
+canonical `\settings { ... }` block (mirroring a proof header KeY itself emits, including the
+`"Strategy"` options). Impact on `growBucketArray` (a plain copy loop — a clean proxy):
+
+| load file | open goals |
+|---|---|
+| `src/main/java` (in-code defaults) | 129 |
+| `\settings` Choice-only (`javaSemantics`) | 74 |
+| Choice-only `+assertions:off` | 56 |
+| Choice-only `+reach:off` | 34 |
+| **`verify/project.key` (full canonical incl. Strategy options)** | **4** |
+
+The decisive parts are the **strategy options**: `QUANTIFIERS_NON_SPLITTING`,
+`SPLITTING_DELAYED`, `CLASS_AXIOM_FREE`, `LOOP_SCOPE_INV_TACLET`, `METHOD_CONTRACT`.
+Observed counter-effects: `QUANTIFIERS_NONE` → 50 goals; `CLASS_AXIOM_OFF` → 8; adding
+`javaSemantics`/`reach:off` to the canonical profile → 34. So the exact canonical combination
+is the sweet spot; do not "improve" one knob in isolation.
+
+Parse/setup facts (verified): `\settings` must come **first** in the `.key` (before
+`\javaSource`), must **not** end with `;`; a `\chooseContract` line must follow
+`\javaSource "...";` for ci-tool to enumerate contracts (14 found). KeY reads
+`~/.key/v3.0/proof-settings.json`; ci-tool otherwise uses in-code defaults.
+
+## Theorem table (honest status, `verify/project.key` settings, 2026-11-14)
+
+Run: `KEY_MAX_STEPS=150000 KEY_GUARD_S=900 bash verify/verify.sh` → **3/14 closed**.
 
 | # | Theorem | Contract | Status |
 |---|---------|----------|--------|
 | T6 | `size()` | `QuickHeap::size` | ✅ closed |
 | T6 | `isEmpty()` | `QuickHeap::isEmpty` | ✅ closed |
-| T5 | ctor default | `QuickHeap::QuickHeap()` | ❌ open (auto-mode) |
-| T5 | ctor seeded | `QuickHeap::QuickHeap(long)` | ❌ open (auto-mode) |
-| T1 | `randomIndex(int)` | `QuickHeap::randomIndex(int)` | ❌ open (auto-mode) |
-| T2 | `partition` | `QuickHeap::partition([I,int,int,[I)` | ❌ open (auto-mode) |
-| T3 | `push(int)` | `QuickHeap::push(int)` | ❌ open (auto-mode) |
-| H2 | `appendToBucket` | `QuickHeap::appendToBucket(int,int)` | ❌ open (auto-mode) |
-| H1 | `classify(int)` | `QuickHeap::classify(int)` | ❌ open (auto-mode) |
-| H3 | `growBucketArray(int)` | `QuickHeap::growBucketArray(int)` | ❌ open (auto-mode) |
-| H3 | `growBucketCapacity()` | `QuickHeap::growBucketCapacity()` | ❌ open (auto-mode) |
-| H3 | `growPivotCapacity()` | `QuickHeap::growPivotCapacity()` | ❌ open (auto-mode) |
-| T4a | `pop()` (structure) | `QuickHeap::pop()` | ❌ open (auto-mode) |
-| — | `drainBottom()` (helper) | `QuickHeap::drainBottom()` | ❌ open (auto-mode) |
+| H3 | `growPivotCapacity()` | `QuickHeap::growPivotCapacity` | ✅ closed |
+| T5 | ctor default | `QuickHeap::QuickHeap()` | ❌ open — 1 goal (WD disjunct with `$init` modality) |
+| T5 | ctor seeded | `QuickHeap::QuickHeap(long)` | ❌ open — 1 goal (same shape) |
+| T1 | `randomIndex(int)` | `QuickHeap::randomIndex(int)` | ❌ open |
+| T2 | `partition` | `QuickHeap::partition([I,int,int,[I)` | ❌ open (multiset `\sum`) |
+| T3 | `push(int)` | `QuickHeap::push(int)` | ❌ open (multiset `\sum`) |
+| H2 | `appendToBucket` | `QuickHeap::appendToBucket(int,int)` | ❌ open (multiset `\sum`) |
+| H1 | `classify(int)` | `QuickHeap::classify(int)` | ❌ open |
+| H3 | `growBucketArray(int)` | `QuickHeap::growBucketArray(int)` | ❌ open — 4 WD/anon goals |
+| H3 | `growBucketCapacity()` | `QuickHeap::growBucketCapacity()` | ❌ open |
+| T4a | `pop()` (structure) | `QuickHeap::pop()` | ❌ open (invariant + `\sum`) |
+| — | `drainBottom()` (helper) | `QuickHeap::drainBottom()` | ❌ open (invariant + `\sum`) |
 
-"Open (auto-mode)" = the default automatic strategy (up to `--auto-mode-max-step`) does not close
-the proof; these rows are the current work: tune strategy/SMT/scripts or strengthen invariants.
-Re-run `bash verify/verify.sh` to refresh statuses.
+"Open" rows were also probed with tactic scripts (`oss`, `simp-heap`, `simp-int`, `simp-upd`,
+`symbex`, `tryclose`, `autopilot`, `smt`) without closing them yet; a per-theorem script
+`verify/scripts/<theorem>.pscript` is automatically used by `verify.sh` when present.
 
 ## Soundness notes
 
