@@ -25,3 +25,6 @@ verify/proofs/.verify-summary.tsv
 
 # KeY proof statistics
 *.JML normal_behavior operation contract.*.csv
+
+# ci-tool compiled classes (fresh javac)
+verify/goalviewer/GoalViewer.class
