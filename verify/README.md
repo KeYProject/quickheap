@@ -74,30 +74,46 @@ Parse/setup facts (verified): `\settings` must come **first** in the `.key` (bef
 `\javaSource "...";` for ci-tool to enumerate contracts (14 found). KeY reads
 `~/.key/v3.0/proof-settings.json`; ci-tool otherwise uses in-code defaults.
 
-## Theorem table (honest status, `verify/project.key` settings, 2026-11-14)
+## Theorem table (honest status, `verify/project.key` settings, 2026-11-15)
 
-Run: `KEY_MAX_STEPS=150000 KEY_GUARD_S=900 bash verify/verify.sh` → **3/14 closed**.
+Run: `KEY_MAX_STEPS=150000 KEY_GUARD_S=120 bash verify/verify.sh` → **6/14 closed**.
+
+Two 2026-11-15 changes moved the closers:
+- **Flat bucket arena** (`int[]` arena + `bucketStart`/`bucketCap`/`lens`; see spec §4): every array
+  store is a primitive `int` write, so the `arrayStoreValid` WD goals that blocked both constructors
+  and the bucket-growth helpers are gone.
+- **WD-safe class invariant** (chain moved into operation contracts; see spec §4): KeY's
+  class-invariant well-definedness check cannot discharge the nested element read
+  `bucketData[bucketStart[b]+j]`, so keeping the element/pivot chain in the public invariant blocked
+  *every* contract (even `size`/`isEmpty`). With the memory-safety/bookkeeping invariant only,
+  `size`/`isEmpty`/`growPivotCapacity`/`growBucketCapacity` close again.
 
 | # | Theorem | Contract | Status |
 |---|---------|----------|--------|
+| T5 | ctor seeded | `QuickHeap::QuickHeap(long)` | ✅ closed |
+| T5 | ctor default | `QuickHeap::QuickHeap()` | ✅ closed |
 | T6 | `size()` | `QuickHeap::size` | ✅ closed |
 | T6 | `isEmpty()` | `QuickHeap::isEmpty` | ✅ closed |
 | H3 | `growPivotCapacity()` | `QuickHeap::growPivotCapacity` | ✅ closed |
-| T5 | ctor default | `QuickHeap::QuickHeap()` | ❌ open — 1 goal (WD disjunct with `$init` modality) |
-| T5 | ctor seeded | `QuickHeap::QuickHeap(long)` | ❌ open — 1 goal (same shape) |
-| T1 | `randomIndex(int)` | `QuickHeap::randomIndex(int)` | ❌ open |
+| H3 | `growBucketCapacity()` | `QuickHeap::growBucketCapacity()` | ✅ closed |
+| T1 | `randomIndex(int)` | `QuickHeap::randomIndex(int)` | ❌ open (contract-WD null-case goals) |
+| H1 | `classify(int)` | `QuickHeap::classify(int)` | ❌ open (1 goal; contract-WD + binary-search ensures) |
 | T2 | `partition` | `QuickHeap::partition([I,int,int,[I)` | ❌ open (multiset `\sum`) |
-| T3 | `push(int)` | `QuickHeap::push(int)` | ❌ open (multiset `\sum`) |
-| H2 | `appendToBucket` | `QuickHeap::appendToBucket(int,int)` | ❌ open (multiset `\sum`) |
-| H1 | `classify(int)` | `QuickHeap::classify(int)` | ❌ open |
-| H3 | `growBucketArray(int)` | `QuickHeap::growBucketArray(int)` | ❌ open — 4 WD/anon goals |
-| H3 | `growBucketCapacity()` | `QuickHeap::growBucketCapacity()` | ❌ open |
+| T3 | `push(int)` | `QuickHeap::push(int)` | ❌ open (multiset `\sum`, > 120 s) |
+| H2 | `appendToBucket` | `QuickHeap::appendToBucket(int,int)` | ❌ open (multiset `\sum`, > 120 s) |
+| H3 | `growBucketArray(int)` | `QuickHeap::growBucketArray(int)` | ❌ open (arena-rebuild content preservation, > 120 s) |
 | T4a | `pop()` (structure) | `QuickHeap::pop()` | ❌ open (invariant + `\sum`) |
-| — | `drainBottom()` (helper) | `QuickHeap::drainBottom()` | ❌ open (invariant + `\sum`) |
+| — | `drainBottom()` (helper) | `QuickHeap::drainBottom()` | ❌ open (invariant + `\sum`, > 120 s) |
+
+Timings at 120 s guard: constructors ~16–24 s, `size`/`isEmpty` ~4 s, `growPivotCapacity` ~25 s,
+`growBucketCapacity` ~80 s. The open heavy rows exceed 120 s at `KEY_MAX_STEPS=150000` (marked
+`exit 124` = timeout) or finish with residual goals (marked `exit 1`).
 
 "Open" rows were also probed with tactic scripts (`oss`, `simp-heap`, `simp-int`, `simp-upd`,
-`symbex`, `tryclose`, `autopilot`, `smt`) without closing them yet; a per-theorem script
-`verify/scripts/<theorem>.pscript` is automatically used by `verify.sh` when present.
+`symbex`, `tryclose`, `autopilot`, `smt`) and with Z3 (verdicts on the residual WD-class goals are
+spurious counterexamples — `arrayStoreValid`/`created`/heap-select are uninterpreted in KeY's SMT
+translation). A per-theorem script `verify/scripts/<theorem>.pscript` is automatically used by
+`verify.sh` when present.
 
 ## Soundness notes
 
