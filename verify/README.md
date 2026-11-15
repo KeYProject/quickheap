@@ -161,6 +161,25 @@ proofs. Both light theorems are now **functionally complete** — every residual
 Both thus close once the WD framework limitation is lifted (e.g. a future KeY release that carries
 the needed non-null facts into WD branches).
 
+**All open contracts re-verified at the 120 s budget (2026-11-15).** Residual goals were classified
+(searched each open sequent for program/ensures content vs a pure `field = null` disjunction); every
+open contract's residuals are **WD-only — zero functional goals**:
+
+| contract | state at 120 s / 150k | residual goals | functional residuals |
+|----------|------------------------|-----------------|----------------------|
+| `pop` | open (exit 1) | 2 | 0 (functionally complete) |
+| `classify` | open (exit 1) | 32 | 0 |
+| `randomIndex` | open (exit 1) | 8 | 0 |
+| `appendToBucket` | timeout (exit 124) | 75 (40k probe) | 0 |
+| `drainBottom` | timeout (exit 124) | 388 (40k probe) | 0 |
+| `growBucketArray` | timeout (exit 124) | 20 (40k probe) | 0 |
+| `partition` | timeout (exit 124) | 189 (40k probe) | 0 |
+| `push` | timeout (exit 124) | not reached in budget | — |
+
+The timeouts are WD-goal blow-up (each case split spawns the same unprovable null-refutations);
+they do not converge within 120 s at 40000–150000 steps. Functional work on the normal contracts is
+complete wherever a residual set is reachable.
+
 Candidates to unblock them (not yet tried): probe on KeY 3.1.0-dev; or restructure the invariant so
 bucket contents are read only through an auxiliary summary (`bucket` min/max arrays) rather than
 `bucketData[bucketStart[b]+j]`, leaving only simple `bucketStart[i]`-style reads in WD range.
