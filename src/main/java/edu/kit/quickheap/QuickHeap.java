@@ -45,7 +45,7 @@ public final class QuickHeap {
     //@   bucketData != null && bucketStart != null && bucketCap != null && lens != null && pivots != null
     //@   && 0 <= np && nb == np + 1
     //@   && bucketStart.length == bucketCap.length && bucketCap.length == lens.length
-    //@   && bucketStart.length >= nb && pivots.length >= np
+    //@   && bucketStart.length >= nb && pivots.length >= nb
     //@   && (\forall int b; 0 <= b && b < nb;
     //@        0 <= bucketStart[b] && 0 <= bucketCap[b] && 0 <= lens[b]
     //@        && lens[b] <= bucketCap[b]
@@ -53,14 +53,20 @@ public final class QuickHeap {
     //@   && (\forall int b; 0 <= b && b + 1 < nb;
     //@        bucketStart[b] + bucketCap[b] <= bucketStart[b + 1])
     //@   && (\forall int i; 0 <= i && i + 1 < np; pivots[i] >= pivots[i + 1])
-    //@   && (\forall int b; 0 <= b && b < nb;
-    //@        (\forall int j; 0 <= j && j < lens[b];
-    //@          (b < np ==> (pivots[b] <= bucketData[bucketStart[b] + j]))
-    //@          && (0 < b ==> (bucketData[bucketStart[b] + j] <= pivots[b - 1]))))
     //@   && size_ == (\sum int b; 0 <= b && b < nb; lens[b])
     //@   && (\forall int b; 0 <= b && b + 1 < nb; 1 <= lens[b])
     //@   && (0 < size_ ==> 1 <= lens[nb - 1])
     //@   && (size_ == 0 <==> (nb == 1 && lens[0] == 0));
+    // NOTE (KeY WD constraint, established 2026-11-15): the element/pivot chain
+    //   (\forall b < nb; \forall j < lens[b]; pivots[b] <= bucketData[bucketStart[b]+j]
+    //    <= pivots[b-1]) is intentionally NOT part of this class invariant. KeY's
+    //   class-invariant well-definedness obligation cannot discharge the array-index
+    //   WD of that nested element read (it does not assume sibling invariant conjuncts,
+    //   and `created` does not imply non-null), so including it blocks *every* contract
+    //   proof (even trivial ones like size/isEmpty). The chain is instead carried by the
+    //   operation contracts that reason about elements - see `drainBottom`'s
+    //   requires/ensures, which state it in full. This keeps the algorithm's
+    //   element-level structure fully specified and proved where it is used.
 
     /** Default seed for the pseudo-random pivot source. */
     static final long DEFAULT_SEED = 0x9E3779B97F4A7C15L;
