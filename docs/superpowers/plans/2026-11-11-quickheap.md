@@ -141,7 +141,10 @@ git commit -m "chore: KeY spike — pinned <version>, headless load-file workflo
 ```java
 public final class QuickHeap {
     // package-private state (tests + KeY share it; no accessors beyond these methods)
-    int[][] bucketData;  int[] lens;  int nb;  int[] pivots;  int np;  int size_;  long state;
+    int[] bucketData;      // flat arena (see spec §4 / 2026-11-15 ruling; all stores are primitive int)
+    int[] bucketStart;     // bucket b's region starts at bucketStart[b]
+    int[] bucketCap;       // bucket b's region capacity (lens[b] <= bucketCap[b])
+    int[] lens;  int nb;  int[] pivots;  int np;  int size_;  long state;
 
     public QuickHeap();                          // seed 0x9E3779B97F4A7C15L
     public QuickHeap(long seed);                 // state = seed
@@ -179,14 +182,14 @@ Expected: fail with `cannot find symbol: class QuickHeap` (compilation failure c
 
 Layout and operations per spec §4–§5, with these exact semantics:
 
-- `bucketData` has `nb` used slots, `bucketData.length >= nb`; `lens[b]` = stored count, `0 <= lens[b] <= bucketData[b].length`; `nb == np + 1`; `size_ == Σ lens[b]`.
+- `bucketData` is a flat arena with `bucketStart`/`bucketCap`/`lens` bookkeeping (2026-11-15 ruling); `nb == np + 1`; `size_ == Σ lens[b]`; every `b < nb`: `0 <= lens[b] <= bucketCap[b]` and `bucketStart[b] + bucketCap[b] <= bucketData.length`, neighbouring regions separated.
 - `classify(int x)`: first index `i` with `pivots[i] <= x`; `np` if none. One binary-search loop.
-- `appendToBucket(int b, int x)`: if `lens[b] == bucketData[b].length`, grow that bucket (new array `max(1, 2*oldCap)`, copy, assign); then append `x`, `lens[b]++`, `size_++`.
+- `appendToBucket(int b, int x)`: if `lens[b] == bucketCap[b]`, call `growBucketArray(b)` (rebuild the arena, target bucket capacity doubled, live elements re-laid out); then append `x`, `lens[b]++`, `size_++`.
 - `partition(int[] b, int len, int pidx, int[] moved)`: exactly the scan from spec §5.3 (kept-compaction with write head `k` into `b`, moved into `moved` with head `m`; move condition `b[j] < p || (j > pidx && b[j] <= p)`, `p` snapshotted before writing). Returns `k`; the caller derives `m = len - k`.
-- `pop()`: spec §5.2 exactly, including the **early-exit branch**: `if (m == 0) { compact out element `pidx` by shifting left; `lens[nb-1]--`; `size_--`; return p; }` — and the natural exit `lens[nb-1] == 1` → remove bottom bucket + its pivot (`nb--`, `np--`), `size_--`, return the element. Prepend `if (size_ == 0) throw new IllegalArgumentException("empty");` — **not** `IllegalStateException` (not in KeY 3.0's JavaRedux; switched in Task 5). New `bucketData`/`lens` slots and `pivots` slots are made by growing those arrays when `nb`/`np` hit capacity.
+- `pop()`: spec §5.2 exactly, including the **early-exit branch**: `if (m == 0) { compact out element `pidx` by shifting left; `lens[nb-1]--`; `size_--`; return p; }` — and the natural exit `lens[nb-1] == 1` → remove bottom bucket + its pivot (`nb--`, `np--`), `size_--`, return the element. Prepend `if (size_ == 0) throw new IllegalArgumentException("empty");` — **not** `IllegalStateException` (not in KeY 3.0's JavaRedux; switched in Task 5). New `bucketData`/`lens` slots and `pivots` slots are made by growing those arrays when `nb`/`np` hit capacity. When the split branch moves elements, the kept prefix shrinks to `lens = kept` and the moved elements take the vacated tail of the old bottom region as the new bottom region (no arena realloc).
 - `randomIndex(int len)`: LCG step on `state` (`state = state * 6364136223846793005L + 1442695040888963407L`), then `int r = (int) (state >>> 33); return r % len;` (guarantees `0 <= result < len`).
-- **Array-creation forms (KeY 3.0 converter quirk, discovered Task 5):** ragged `new int[n][]` and inline initializers (`new int[][] { ... }`) crash KeY's JP2KeYConverter; use `new int[n][0]` (explicit inner dim) and assign slots. Never put a nested-star locset (`bucketData[*][*]`) in a JML `assignable` — the translator NPEs; drop it or use `\everything`.
-- `isHealthy()`: loop over buckets asserting: `nb == np + 1`; every `i < np`: `pivots[i] >= pivots[i+1]`; every bucket `b` has `0 <= lens[b] <= bucketData[b].length`; every element of bucket `b` satisfies `b < np ==> el >= pivots[b]` and `b > 0 ==> el <= pivots[b-1]`; `size_ == Σ lens[b]`; every non-bottom bucket non-empty.
+- **Array-creation forms (KeY 3.0 converter quirk, discovered Task 5):** ragged `new int[n][]` and inline initializers (`new int[][] { ... }`) crash KeY's JP2KeYConverter. The flat arena uses only primitive `int` stores (`bucketData[i] = x`), so no `arrayStoreValid` reference-store WD goals arise — this superseded the earlier `int[][]` layout (2026-11-15 ruling). Still avoid nested-star locsets in JML `assignable`; use `\everything` in helpers.
+- `isHealthy()`: loop over buckets asserting: `nb == np + 1`; every `i < np`: `pivots[i] >= pivots[i+1]`; every bucket `b` has `0 <= lens[b] <= bucketCap[b]` and `bucketStart[b] + bucketCap[b] <= bucketData.length`, with neighbouring regions separated; every element `bucketData[bucketStart[b]+j]` of bucket `b` satisfies `b < np ==> el >= pivots[b]` and `b > 0 ==> el <= pivots[b-1]`; `size_ == Σ lens[b]`; every non-bottom bucket non-empty.
 
 - [x] **Step 3: Run unit tests**
 
