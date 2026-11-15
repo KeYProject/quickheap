@@ -70,6 +70,25 @@ array-store WD obligation is trivial (exactly why `growPivotCapacity` proved whi
 `growBucketArray` did not). Region growth rebuilds the arena: bucket b's capacity doubles and all
 live elements are re-laid out (this also compacts away abandoned gaps, keeping the arena bounded).
 
+**Class invariant vs. element chain (KeY WD constraint, ruling 2026-11-15).** The JML class
+invariant holds only the memory-safety/bookkeeping facts above (nulls, lengths, regions,
+separation, size sum, non-empty buckets). The *element/pivot chain*
+
+```
+∀ b < nb: ∀ j < lens[b]:  (b < np ⇒ pivots[b] ≤ bucketData[bucketStart[b]+j])
+                        ∧ (0 < b ⇒ bucketData[bucketStart[b]+j] ≤ pivots[b-1])
+```
+
+is deliberately **not** in the class invariant. KeY's class-invariant well-definedness obligation
+cannot discharge the array-index WD of that nested element read (it does not assume sibling
+invariant conjuncts, and `created` does not imply non-null), so including it blocks *every*
+contract proof — including trivial ones such as `size`/`isEmpty` (verified by bisection). The
+chain is instead carried in the operation contracts that reason about elements — principally
+`drainBottom`, whose `requires`/`ensures` state it in full (those WD goals are `\sum`-shaped, not
+the invariant WD, and are tractable). This keeps the algorithm's element-level structure fully
+specified and proved where it is used, while keeping the class-invariant WD closable.
+
+
 Bucket growth doubles the target bucket's capacity when it is full (amortized O(1) append). When
 partition splits the bottom bucket, the kept prefix shrinks to `lens = kept` and the moved
 elements take the vacated tail `[start + kept, start + len)` as the new bottom region — no arena
