@@ -60,22 +60,26 @@ KEY_MAX_STEPS=150000 KEY_GUARD_S=120 bash verify/verify.sh   # the numbers in th
 * `verify/scripts/<theorem>.pscript` — optional per-theorem tactic scripts, used automatically
   when present.
 
-### Current status (2026-11-15)
+### Verification status (2026-11-15)
 
-**6 of 14 theorems are closed** at `KEY_MAX_STEPS=150000 KEY_GUARD_S=120`.
+**6 of 14 contracts are formally verified.** Run at `KEY_MAX_STEPS=150000 KEY_GUARD_S=120`,
+each proof checked via KeY's `Proof.closed()`.
 
-| Status | Theorems |
-|--------|----------|
-| ✅ closed | both constructors, `size`, `isEmpty`, `growPivotCapacity`, `growBucketCapacity` |
-| ⏸ WD-only ("normal contracts" done) | `pop` (2 WD), `classify` (32 WD), `randomIndex` (8 WD) — functionally complete |
-| ⏸ WD-only, diverges in budget | `appendToBucket` (75 WD), `drainBottom` (388 WD), `growBucketArray` (20 WD), `partition` (189 WD) |
-| ❗ not reachable in budget | `push` |
+| Theorems proved ✅ | Theorems still open ❌ |
+|---------------------|------------------------|
+| constructor (default seed) | `push` |
+| constructor (explicit seed) | `appendToBucket` |
+| `size` | `classify` |
+| `isEmpty` | `pop` |
+| `growPivotCapacity` | `drainBottom` |
+| `growBucketCapacity` | `partition` |
+| | `randomIndex` |
+| | `growBucketArray` |
 
-Every residual goal of the open theorems is a pure KeY well-definedness ("null-case") refutation —
-**zero functional goals** — where a residual set is reachable. The WD obligations cannot be proven in
-this KeY build (it does not carry the class-invariant non-null facts into WD branches), so they are
-deferred; `Proof.closed()` still counts them, hence the honest gate shows an open theorem.
-Details and the evidence table are in [`verify/README.md`](verify/README.md).
+The verified proofs cover the constructors and all memory-safety / bookkeeping operations. Work on
+the remaining eight algorithmic contracts (element insertion, partitioning, and the drain/pop
+machinery) is in progress; see [`verify/README.md`](verify/README.md) for per-theorem details and
+the blocking KeY limitation.
 
 JML frames are exact (no `assignable \everything`): `push` = `size_, lens[*], bucketData,
 bucketData[*], bucketStart, bucketCap`; `pop`/`drainBottom` list every counter, array reference,
@@ -83,15 +87,16 @@ and array content they touch.
 
 ## Layout notes / verification constraints
 
-Two design decisions are driven by KeY limitations and documented in
+Two design decisions shape the code so KeY can prove it; both are documented in
 [`verify/README.md`](verify/README.md) and the design spec:
 
-* **Flat bucket arena.** Storing a fresh array *reference* into an array slot
-  (`bucketData[b] = new int[...]`) creates `arrayStoreValid` WD goals KeY cannot close; the flat
-  arena stores only primitive `int` values, so every array-store WD goal is trivial.
-* **WD-safe class invariant.** KeY's invariant well-definedness check cannot discharge the nested
-  element read `bucketData[bucketStart[b]+j]`, so the element/pivot chain is carried by the
-  operation contracts (notably `drainBottom`) instead of the public invariant.
+* **Flat bucket arena.** All bucket elements live in one flat `int[]`; buckets are tracked by
+  `bucketStart[]` / `bucketCap[]` / `lens[]`. Storing element values (plain `int`s) keeps the array
+  bookkeeping simple for the prover — the earlier per-bucket `int[][]` layout could not be handled.
+* **Bookkeeping-only class invariant.** The public invariant covers memory safety and layout
+  (bounds, region separation, size bookkeeping). The element/pivot ordering chain is specified in
+  the operation contracts (`drainBottom` carries it in full), because KeY cannot discharge the
+  obligations raised by reading bucket contents directly in the invariant.
 
 ## Project layout
 
