@@ -147,6 +147,20 @@ generates heap-array null-checks it cannot discharge. `size`/`isEmpty`/`growPivo
 `assignable \nothing`, per-element monotonicity); `randomIndex` (mutates `long state`, so the
 post-state invariant WD is re-derived) and `classify` (its ensures reads `pivots[\result]`) do not.
 
+**Status after the "normal contracts only" pass (2026-11-15).** Per project direction, the WD
+obligations themselves are out of scope for now; the focus is the *normal* (functional) contract
+proofs. Both light theorems are now **functionally complete** — every residual goal is a pure
+`WD/null-case` null-refutation and none contain program/ensures content:
+
+- `classify`: its `while` loop had no loop invariant (the one functional gap); it now has the
+  correct binary-search invariant (`0 <= lo <= hi <= np`, prefix `pivots[i] > x`, `pivots[hi] <= x`
+  when `hi < np`, monotone pivots). Residual: **32 goals, all WD/null-case**.
+- `randomIndex`: residual **8 goals, all WD/null-case** (the LCG/jmod arithmetic is already in the
+  antecedent). Zero non-WD residual goals.
+
+Both thus close once the WD framework limitation is lifted (e.g. a future KeY release that carries
+the needed non-null facts into WD branches).
+
 Candidates to unblock them (not yet tried): probe on KeY 3.1.0-dev; or restructure the invariant so
 bucket contents are read only through an auxiliary summary (`bucket` min/max arrays) rather than
 `bucketData[bucketStart[b]+j]`, leaving only simple `bucketStart[i]`-style reads in WD range.

@@ -416,6 +416,13 @@ public final class QuickHeap {
     private int classify(int x) {
         int lo = 0;
         int hi = np;
+        /*@ loop_invariant 0 <= lo && lo <= hi && hi <= np
+          @   && (\forall int i; 0 <= i && i < lo; pivots[i] > x)
+          @   && (hi < np ==> pivots[hi] <= x)
+          @   && (\forall int i; 0 <= i && i + 1 < np; pivots[i] >= pivots[i + 1]);
+          @ assignable \nothing;
+          @ decreases hi - lo;
+          @*/
         while (lo < hi) {
             int mid = lo + (hi - lo) / 2;
             if (pivots[mid] <= x) {
