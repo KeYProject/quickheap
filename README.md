@@ -62,24 +62,28 @@ KEY_MAX_STEPS=150000 KEY_GUARD_S=120 bash verify/verify.sh   # the numbers in th
 
 ### Verification status (2026-11-15)
 
-**6 of 14 contracts are formally verified.** Run at `KEY_MAX_STEPS=150000 KEY_GUARD_S=120`,
-each proof checked via KeY's `Proof.closed()`.
+Each contract below is proved fresh through KeY's `Proof.closed()` gate
+(`KEY_MAX_STEPS=150000`, 120 s guard). **6 of 14 are verified.**
 
-| Theorems proved ✅ | Theorems still open ❌ |
-|---------------------|------------------------|
-| constructor (default seed) | `push` |
-| constructor (explicit seed) | `appendToBucket` |
-| `size` | `classify` |
-| `isEmpty` | `pop` |
-| `growPivotCapacity` | `drainBottom` |
-| `growBucketCapacity` | `partition` |
-| | `randomIndex` |
-| | `growBucketArray` |
+| Contract | Status | Time |
+|----------|--------|------|
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::QuickHeap(long)].JML normal_behavior operation contract.0` | closed | 31 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::QuickHeap()].JML normal_behavior operation contract.0` | closed | 31 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::size()].JML normal_behavior operation contract.0` | closed | 11 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::isEmpty()].JML normal_behavior operation contract.0` | closed | 12 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growPivotCapacity()].JML normal_behavior operation contract.0` | closed | 21 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growBucketCapacity()].JML normal_behavior operation contract.0` | closed | 47 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::push(int)].JML normal_behavior operation contract.0` | open | 120 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::appendToBucket(int,int)].JML normal_behavior operation contract.0` | open | 120 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::partition([I,int,int,[I)].JML normal_behavior operation contract.0` | open | 120 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growBucketArray(int)].JML normal_behavior operation contract.0` | open | 120 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::drainBottom()].JML normal_behavior operation contract.0` | open | 120 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::pop()].JML normal_behavior operation contract.0` | open | 27 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::classify(int)].JML normal_behavior operation contract.0` | open | 19 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::randomIndex(int)].JML normal_behavior operation contract.0` | open | 13 s |
 
-The verified proofs cover the constructors and all memory-safety / bookkeeping operations. Work on
-the remaining eight algorithmic contracts (element insertion, partitioning, and the drain/pop
-machinery) is in progress; see [`verify/README.md`](verify/README.md) for per-theorem details and
-the blocking KeY limitation.
+Details of the blocking prover limitation and the per-theorem evidence are in
+[`verify/README.md`](verify/README.md).
 
 JML frames are exact (no `assignable \everything`): `push` = `size_, lens[*], bucketData,
 bucketData[*], bucketStart, bucketCap`; `pop`/`drainBottom` list every counter, array reference,
