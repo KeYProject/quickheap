@@ -115,6 +115,42 @@ spurious counterexamples — `arrayStoreValid`/`created`/heap-select are uninter
 translation). A per-theorem script `verify/scripts/<theorem>.pscript` is automatically used by
 `verify.sh` when present.
 
+### Light theorems `randomIndex` / `classify` — blocked by KeY contract-WD null-case (2026-11-15)
+
+Both were targeted first: `classify` (1 residual goal) and `randomIndex` (8 residual goals) finish
+fast but never close under any lever tried. Their residuals are all the same shape — a succedent
+disjunction
+
+```
+bucketStart = null  ∨  bucketData = null  ∨  bucketCap = null  ∨  lens = null  ∨  pivots = null  ∨  self = null
+```
+
+whose antecedent carries `created(field) = TRUE` and all instantiated invariant facts, but **no
+non-null fact** for any of the five arrays (KeY does not include the class-invariant `!= null`
+conjuncts as hypotheses in these WD branches, and `created` does not imply non-null in the
+calculus). The disjunction is logically false yet underivable, so auto-mode leaves it open.
+
+Levers tried (each as a controlled variant, all neutral or worse):
+
+| Lever | Result |
+|-------|--------|
+| `classify`: add a correct binary-search `loop_invariant` (lo ≤ hi ≤ np, prefix `> x`, `pivots[hi] <= x`, monotone pivots) | 1 goal → **32** null-case goals (same WD, now at loop-invariant boundaries) |
+| `//@ non_null` on the five array fields | parsed, **inert** (not folded into WD) |
+| `@helper` on `randomIndex`/`classify` | no change |
+| explicit `requires pivots != null && np <= pivots.length` (`classify`) | no change |
+| `assignable \everything` / omitted `assignable` (`randomIndex`) | no change |
+| Invariant-strength bisection down to a minimal V5 invariant (nulls + counters + lengths + empty-definition) | `randomIndex` still **6** null-case goals; `size` closes |
+
+Root cause is the same family as the `arrayStoreValid` limitation: KeY's contract-WD framework
+generates heap-array null-checks it cannot discharge. `size`/`isEmpty`/`growPivotCapacity`/
+`growBucketCapacity` close because their proofs route around these goals (finitely-created arrays,
+`assignable \nothing`, per-element monotonicity); `randomIndex` (mutates `long state`, so the
+post-state invariant WD is re-derived) and `classify` (its ensures reads `pivots[\result]`) do not.
+
+Candidates to unblock them (not yet tried): probe on KeY 3.1.0-dev; or restructure the invariant so
+bucket contents are read only through an auxiliary summary (`bucket` min/max arrays) rather than
+`bucketData[bucketStart[b]+j]`, leaving only simple `bucketStart[i]`-style reads in WD range.
+
 ## Soundness notes
 
 - Closure is **always** `Proof.closed()` from within ci-tool; never `exit 0` of the raw jar and
