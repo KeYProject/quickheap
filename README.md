@@ -64,12 +64,22 @@ KEY_MAX_STEPS=150000 KEY_GUARD_S=120 bash verify/verify.sh   # the numbers in th
 
 **6 of 14 theorems are closed** at `KEY_MAX_STEPS=150000 KEY_GUARD_S=120`.
 
-Closed: both constructors, `size`, `isEmpty`, `growPivotCapacity`, `growBucketCapacity`.
+| Status | Theorems |
+|--------|----------|
+| ✅ closed | both constructors, `size`, `isEmpty`, `growPivotCapacity`, `growBucketCapacity` |
+| ⏸ WD-only ("normal contracts" done) | `pop` (2 WD), `classify` (32 WD), `randomIndex` (8 WD) — functionally complete |
+| ⏸ WD-only, diverges in budget | `appendToBucket` (75 WD), `drainBottom` (388 WD), `growBucketArray` (20 WD), `partition` (189 WD) |
+| ❗ not reachable in budget | `push` |
 
-Open: `push`, `appendToBucket`, `partition`, `pop`, `drainBottom`, `growBucketArray`,
-`randomIndex`, `classify` — the algorithmic `\sum`/invariant proofs and, for `randomIndex`/`classify`,
-goals KeY's contract-well-definedness framework leaves open (see `verify/README.md` for the
-evidence and the two candidate unblocking directions).
+Every residual goal of the open theorems is a pure KeY well-definedness ("null-case") refutation —
+**zero functional goals** — where a residual set is reachable. The WD obligations cannot be proven in
+this KeY build (it does not carry the class-invariant non-null facts into WD branches), so they are
+deferred; `Proof.closed()` still counts them, hence the honest gate shows an open theorem.
+Details and the evidence table are in [`verify/README.md`](verify/README.md).
+
+JML frames are exact (no `assignable \everything`): `push` = `size_, lens[*], bucketData,
+bucketData[*], bucketStart, bucketCap`; `pop`/`drainBottom` list every counter, array reference,
+and array content they touch.
 
 ## Layout notes / verification constraints
 
