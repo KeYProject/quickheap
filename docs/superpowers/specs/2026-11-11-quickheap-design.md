@@ -44,29 +44,52 @@ and one *buffer per bucket*; `push` = binary-search first pivot ≤ x then appen
 All state lives in plain arrays + explicit counters (KeY-friendly; Java 11 source level
 for verified code, no generics/lambdas/library collections).
 
+**Flat bucket arena (2026-11-15, deviation from an `int[][]` design).** All bucket elements
+live in a single flat arena; bucket bookkeeping is three parallel arrays:
+
 ```
 pivots[]      :  pivots[0] >= pivots[1] >= ... >= pivots[np-1], np = number of pivots
-bucketData[][] :  one buffer per bucket, nb = np + 1 buffers
-lens[]        :  lens[b] = number of elements in bucket b (0 <= lens[b] <= bucketData[b].length)
+bucketData[]  :  flat arena holding every bucket's elements
+bucketStart[] :  bucket b's region starts at bucketStart[b]
+bucketCap[]   :  bucket b's region has capacity bucketCap[b] (lens[b] <= bucketCap[b])
+lens[]        :  lens[b] = number of elements in bucket b
 size_         :  total number of elements = Σ lens[b]
 ```
 
-Buckets grow geometrically (append doubles capacity when full): amortized O(1) append.
-Removed bottom buckets are kept alive (length 0) for reuse, per the paper.
+Invariant: `bucketStart.length == bucketCap.length == lens.length >= nb`; for every `b < nb`:
+`0 <= bucketStart[b] && 0 <= bucketCap[b] && 0 <= lens[b] && lens[b] <= bucketCap[b] &&
+bucketStart[b] + bucketCap[b] <= bucketData.length`; neighbouring regions are separated:
+`bucketStart[b] + bucketCap[b] <= bucketStart[b+1]`.
+
+**Why flat (KeY constraint, ruling 2026-11-15).** Storing a *reference to a freshly allocated
+array* into an array slot (`bucketData[b] = new int[...]`) generates an `arrayStoreValid`
+WD obligation that needs dynamic-type reasoning; KeY 3.0.0-rc (and 3.1.0-dev) leave such goals
+open, and the SMT integration returns spurious counterexamples because `arrayStoreValid`/`created`
+are uninterpreted in the translation. The flat arena stores only primitive `int` values, so every
+array-store WD obligation is trivial (exactly why `growPivotCapacity` proved while the old
+`growBucketArray` did not). Region growth rebuilds the arena: bucket b's capacity doubles and all
+live elements are re-laid out (this also compacts away abandoned gaps, keeping the arena bounded).
+
+Bucket growth doubles the target bucket's capacity when it is full (amortized O(1) append). When
+partition splits the bottom bucket, the kept prefix shrinks to `lens = kept` and the moved
+elements take the vacated tail `[start + kept, start + len)` as the new bottom region — no arena
+reallocation during `pop`.
 
 ### Chain invariant (object invariant, JML)
 
 For 0-based indices, with `nb = np + 1`:
 
-- indexing: `0 <= np` and `nb == np + 1`; `lens` and `pivots` non-null, `bucketData` non-null
-  with `bucketData.length >= nb`; `0 <= lens[b] <= bucketData[b].length` for all `b < nb`;
-  `np <= pivots.length`. (Plain `int` keys need no value well-definedness constraints.)
+- indexing: `0 <= np` and `nb == np + 1`; `lens`/`pivots`/`bucketStart`/`bucketCap` non-null,
+  `bucketData` non-null; `\forall b < nb: 0 <= lens[b] && lens[b] <= bucketCap[b] &&
+  bucketStart[b] + bucketCap[b] <= bucketData.length`; neighbouring regions separated
+  (`bucketStart[b] + bucketCap[b] <= bucketStart[b+1]`); `np <= pivots.length`.
+  (Plain `int` keys need no value well-definedness constraints.)
 - pivots non-increasing: `\forall i, 0 <= i && i+1 < np: pivots[i] >= pivots[i+1]`.
   (Not strict: when duplicate keys exist, a popped pivot value can equal the previous
   pivot; strictness would be violated.)
-- chain: for every bucket `b < nb` and every stored element `bucketData[b][i]`:
-  `b < np  ==>  bucketData[b][i] >= pivots[b]` (bucket sits above its pivot), and
-  `b > 0   ==>  bucketData[b][i] <= pivots[b-1]` (bucket sits below the previous pivot).
+- chain: for every bucket `b < nb` and every stored element `bucketData[bucketStart[b] + i]`:
+  `b < np  ==>  bucketData[bucketStart[b] + i] >= pivots[b]` (bucket sits above its pivot), and
+  `b > 0   ==>  bucketData[bucketStart[b] + i] <= pivots[b-1]` (bucket sits below the previous pivot).
   The bottom bucket `nb-1` has the strongest upper bound (`pivots[np-1]`) and hence holds
   the globally smallest elements.
 - liveness: every non-bottom bucket has at least one element

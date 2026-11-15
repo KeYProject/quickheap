@@ -31,3 +31,4 @@ verify/goalviewer/GoalViewer.class
 
 # settings sweep output
 verify/.sweep.csv
+verify/smtprobe/*.class
