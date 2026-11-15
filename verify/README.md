@@ -159,3 +159,10 @@ bucket contents are read only through an auxiliary summary (`bucket` min/max arr
   hand-crafted `.proof` cannot pass. (`--no-auto-mode` exists for proof-profile CI if ever wanted.)
 - KeY's embedded version is 3.0.0-rc. Deliberate deviations from the paper are listed in the
   design spec; proofs cover the deviations (e.g. empty-B′ branch ⇒ pivot removal).
+- **Frames are exact** (2026-11-15 precision pass): no method uses `assignable \everything`.
+  `push` = `size_, lens[*], bucketData, bucketData[*], bucketStart, bucketCap`;
+  `pop`/`drainBottom`/`drainBottom`'s while-loop =
+  `state, nb, np, size_, bucketData[*], bucketStart, bucketCap, lens, pivots, bucketStart[*],
+  bucketCap[*], lens[*], pivots[*]` — exactly the counters, array references (reassigned by the
+  grow helpers) and array contents the bodies touch. (`\everything` dates from the pre-flat
+  `int[][]` layout, where `bucketData[*][*]` nested-star locsets NPE'd the JML translator.)

@@ -150,7 +150,7 @@ public final class QuickHeap {
 
     /** Inserts {@code x}. */
     /*@ public normal_behavior
-      @   assignable \everything;
+      @   assignable size_, lens[*], bucketData, bucketData[*], bucketStart, bucketCap;
       @   ensures size_ == \old(size_) + 1;
       @   ensures (\forall int v;
       @       (\sum int b2; 0 <= b2 && b2 < nb;
@@ -172,7 +172,8 @@ public final class QuickHeap {
      */
     //@ public normal_behavior
     //@   requires 0 < size_;
-    //@   assignable \everything;
+    //@   assignable state, nb, np, size_, bucketData[*], bucketStart, bucketCap, lens, pivots,
+    //@             bucketStart[*], bucketCap[*], lens[*], pivots[*];
     //@   ensures size_ == \old(size_) - 1;
     public int pop() {
         if (size_ == 0) {
@@ -214,7 +215,8 @@ public final class QuickHeap {
       @       && (0 < size_ ==> 1 <= lens[nb - 1])
       @       && (size_ == 0 <==> (nb == 1 && lens[0] == 0))
       @       && 0 < size_;
-      @   assignable \everything;
+      @   assignable state, nb, np, size_, bucketData[*], bucketStart, bucketCap, lens, pivots,
+      @             bucketStart[*], bucketCap[*], lens[*], pivots[*];
       @   ensures bucketData != null && bucketStart != null && bucketCap != null
       @       && lens != null && pivots != null
       @       && 0 <= np && nb == np + 1
@@ -261,7 +263,8 @@ public final class QuickHeap {
           @   && (size_ == 0 <==> (nb == 1 && lens[0] == 0))
           @   && size_ == origSize && 0 < origSize
           @   && 1 <= lens[nb - 1];
-          @ assignable \everything;
+          @ assignable state, nb, np, size_, bucketData[*], bucketStart, bucketCap, lens, pivots,
+          @           bucketStart[*], bucketCap[*], lens[*], pivots[*];
           @ decreases lens[nb - 1];
           @*/
         while (lens[nb - 1] > 1) {
@@ -428,7 +431,7 @@ public final class QuickHeap {
     /*@ private normal_behavior
       @   requires 0 <= b && b < nb
       @       && (b < np ==> pivots[b] <= x) && (0 < b ==> x <= pivots[b - 1]);
-      @   assignable size_, lens[*], bucketData[*], bucketStart, bucketCap;
+      @   assignable size_, lens[*], bucketData, bucketData[*], bucketStart, bucketCap;
       @   ensures size_ == \old(size_) + 1;
       @   ensures lens[b] == \old(lens[b]) + 1;
       @   ensures bucketData[bucketStart[b] + \old(lens[b])] == x;
