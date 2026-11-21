@@ -219,6 +219,58 @@ structural candidate is to restructure the invariant so bucket contents are read
 auxiliary summary (`bucket` min/max arrays) rather than `bucketData[bucketStart[b]+j]`, leaving
 only simple `bucketStart[i]`-style reads in WD range.
 
+## Deep dive 2026-11-21 — root cause and closing recipes
+
+Goal: close the remaining 8 theorems. Result: the open goals of *every* theorem trace to a small set
+of KeY-internal fragments, and the only patterns that demonstrably close are **static, pure,
+exact-ensures** contracts. Detailed reproduce-probes (minimal classes, one knob at a time, key-cli
+3.1.0-dev + citool cross-checks) all on record in this section.
+
+**Mechanism (proof-trace backed).** After symbolic execution, every non-static method proof applies
+`Class_invariant_axiom_for_*` and then `onlyCreatedObjectsAreReferenced` + `replace_known_right`,
+which derive goals of the shape
+
+```
+created(self.f) = TRUE, wellFormed(heap), exactInstance(self), … ==>
+    self.a = null ∨ self.b = null ∨ … ∨ self.pivots = null ∨ self = null
+```
+
+i.e. the "null happens" branches must be refuted. Nothing in the context refutes them: `$created`
+holds for `null` in this logic, so `created(x)=TRUE` does **not** imply `x != null`, and KeY does
+not carry class-invariant `!= null` conjuncts, explicit `requires`, `//@ non_null`, or `@helper`
+into these branches (each tried; see probes). Closed proofs (e.g. `growPivotCapacity`) fire the
+same rule but refute the branches from facts their branch contexts happen to carry.
+
+**What actually triggers the split.** Mini-repro model (class with `long state; int[] a..e`, draw
+`return len % 2`): every goal-count is against the same kernel:
+
+| variant | open goals |
+|---|---|
+| instance method, `assignable \nothing`, `ensures \result == 0`, body `return 0` | 0 ✅ |
+| instance method, `assignable \nothing`, bounded `ensures 0 <= \result && \result < 2` | 2 |
+| instance method, `assignable state`, exact ensures, mutation | 2 (cast WD: `(int)` range) |
+| `non_null` on all fields / explicit non-null `requires` / `@helper` / emptied class invariant | no change |
+| static method, exact ensures `\result == s % len`, `0 <= s` | 0 ✅ |
+| static method, bounded ensures (range), `0 <= s` | 2 (jmod-range refutations) |
+| static method, `Math.floorMod` | error (not modeled) |
+
+Second class of residuals: **jmod-range refutation**. A bounded ensures on a computed value makes
+the prover refute `jmod(s,len) >= len` and `jmod(s,len) <= -1` (the "ensures fails" branches) —
+pure integer obligations that auto-mode cannot discharge in this engine, on either 3.0.0-rc or
+3.1.0-dev (identical on both). Spec-side `>>>` is never expanded (stays `javaUnsignedShiftRightLong`
+uninterpreted), and spec `%` translates to `jmod` (mathematical), so a wrapping-Java body cannot be
+matched by an exact bigint spec.
+
+**Closing recipe (validated).** (1) take the draw fully out of the heap: static, `@pure`, no
+`assignable`; (2) state the `ensures` as the *exact* expression of the body (no bounded form);
+(3) keep operands non-negative so Java `%` ≡ `jmod`. That closes the method itself. It was not
+adopted because it changes the PRNG (bounded-state LCG, dropping the paper's "upper 31 bits" draw)
+and still leaves the *caller*-side range facts (`0 <= pidx < len`) unprovable (jmod-range family).
+
+**Net:** the remaining 8 theorems cannot be closed without either an engine-side fix (a jmod-range
+proof fragment and non-null propagation into the post-symbex "created" branches) or accepting the
+PRNG/algorithm deviation above.
+
 ## Soundness notes
 
 - Closure is **always** `Proof.closed()` via key-cli's `KEY_RESULT` status; never `exit 0` of the
