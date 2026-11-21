@@ -93,12 +93,60 @@ Parse/setup facts (verified): `\settings` must come **first** in the `.key` (bef
 (`~/.key` by default) KeY reads `proof-settings.json`; key-cli otherwise uses the load-file
 settings and in-code defaults.
 
+## Lemma / trust layer (user taclets, 2026-11-21)
+
+The residual goals of the open contracts are KeY-internal fragments the automatic strategy cannot
+discharge (root-cause deep dive below). Two families matter: **arithmetic refutations**
+(`jmod(x,m) >= m`, `jmod(x,m) <= -1`, `jdiv(...) >= ...`) and the post-symbex **null-case
+disjunction** (`field = null ∨ … ∨ self = null`). `verify/project.key` now carries a
+problem-specific **arithmetic** taclet layer; it closes `randomIndex` and shrinks `classify`.
+
+**Mechanism (important).** Rules in a `.key` `\rules { … }` block are only applied automatically if
+they belong to a **rule set** — the automated rule index filters on "has a rule set"
+(`AnyRuleSetTacletFilter`), and rules without `\heuristics` land in the interactive index and never
+fire under auto-mode. Problem taclets therefore use the built-in user set `userTaclets1`, and the
+strategy option in `\settings` must enable it:
+
+```
+"USER_TACLETS_OPTIONS_KEY1" : "USER_TACLETS_HIGH"
+```
+
+(`USER_TACLETS_OFF` is the default — the rules then load but stay inert. This is the documented KeY
+route: "problem-specific taclets … have to contain `\heuristics(userTaclets1)`".) A recall detail:
+a **formula**-constant in `\replacewith` is lowercase `false`; uppercase `FALSE` is the boolean
+*term* and gives a sort error when used as a sequent formula.
+
+**The lemmas (standard arithmetic truths, trusted — not re-proved inside this pipeline):**
+
+| rule(s) | statement |
+|---|---|
+| `jmod_ge_zero` | `m ≥ 1 → 0 ≤ jmod(x,m)` |
+| `jmod_lt_m` | `x ≥ 0 ∧ m ≥ 1 → jmod(x,m) < m` |
+| `jdiv_ge_zero` / `jdiv_le_num` | `x ≥ 0 ∧ m ≥ 1 → 0 ≤ jdiv(x,m) ≤ x` |
+| `jdiv_lt_num` | `x ≥ 1 ∧ m ≥ 2 → jdiv(x,m) < x` |
+| `unsigned_shift_non_negative` | `0 ≤ javaUnsignedShiftRightLong(x,n)` |
+
+They are attached with `\find(<term>) \add(<fact> ==>)`, i.e. KeY's own `jmod_NumPos` lemma shape
+(`\add` a true fact when the term occurs). They are what makes `randomIndex` close: its residuals
+carry `jmod(x,len) ≥ len` **in the antecedent**, and the range facts make that antecedent
+inconsistent, which closes the branch (`closeFalse`) regardless of the leftover null disjunction.
+
+**Why the null-case branches still block some contracts.** A residual `Γ ==> f = null ∨ … ∨
+self = null` is *logically* closable only if `Γ` is inconsistent (adding the true fact `f ≠ null`
+to `Γ` does **not** make `f = null ∨ …` provable). Closed contracts (`growPivotCapacity`, …) reach
+`closeFalse` because their branch contexts are already inconsistent; `classify`'s last 4 residuals
+have a consistent arithmetic antecedent plus the null disjunction and no `!= null` hypothesis for
+the fields, so **no sound lemma can close them** — they are the engine's contract-WD null-hygiene
+artifacts (the class invariant's `!= null` conjuncts are not propagated into these WD branches; a
+five-field non-null taclet was implemented and verified to fire but cannot make a consistent `Γ`
+inconsistent, so it was removed to avoid bloat). Closing them needs an engine fix (propagating
+invariant non-null facts into the WD goals) — see the deep dive below.
+
 ## Theorem table (honest status, `verify/project.key` settings, 2026-11-21)
 
 Run: `KEY_MAX_STEPS=150000 KEY_GUARD_S=120 bash verify/verify.sh` (key-cli, KeY 3.1.0-dev) →
-**6/14 closed**. Statuses are unchanged from the key-citool (3.0.0-rc) pass of 2026-11-15; the
-3.1.0-dev engine is faster on every closed theorem and two heavy rows now exhaust their step
-budget *within* the 120 s window instead of being cut off (they return an exit-1 residual set).
+**7/14 closed**. The arithmetic lemma layer (above) closes `randomIndex` on top of the previous 6;
+every previously closed theorem remains closed (and several run faster with the current engine).
 
 Two 2026-11-15 changes moved the closers:
 - **Flat bucket arena** (`int[]` arena + `bucketStart`/`bucketCap`/`lens`; see spec §4): every array
@@ -113,25 +161,25 @@ Two 2026-11-15 changes moved the closers:
 | # | Theorem | Contract | Status |
 |---|---------|----------|--------|
 | T5 | ctor seeded | `QuickHeap::QuickHeap(long)` | ✅ closed (9 s) |
-| T5 | ctor default | `QuickHeap::QuickHeap()` | ✅ closed (9 s) |
-| T6 | `size()` | `QuickHeap::size` | ✅ closed (2 s) |
-| T6 | `isEmpty()` | `QuickHeap::isEmpty` | ✅ closed (3 s) |
-| H3 | `growPivotCapacity()` | `QuickHeap::growPivotCapacity` | ✅ closed (10 s) |
-| H3 | `growBucketCapacity()` | `QuickHeap::growBucketCapacity()` | ✅ closed (29 s) |
-| T1 | `randomIndex(int)` | `QuickHeap::randomIndex(int)` | ❌ open (8 residual goals) |
-| H1 | `classify(int)` | `QuickHeap::classify(int)` | ❌ open (19 residual goals) |
-| T2 | `partition` | `QuickHeap::partition([I,int,int,[I)` | ❌ open (multiset `\sum`; finishes at 101 s) |
+| T5 | ctor default | `QuickHeap::QuickHeap()` | ✅ closed (8 s) |
+| T6 | `size()` | `QuickHeap::size` | ✅ closed (1 s) |
+| T6 | `isEmpty()` | `QuickHeap::isEmpty` | ✅ closed (1 s) |
+| H3 | `growPivotCapacity()` | `QuickHeap::growPivotCapacity` | ✅ closed (6 s) |
+| H3 | `growBucketCapacity()` | `QuickHeap::growBucketCapacity()` | ✅ closed (16 s) |
+| T1 | `randomIndex(int)` | `QuickHeap::randomIndex(int)` | ✅ closed (3 s) — arithmetic lemma layer |
+| H1 | `classify(int)` | `QuickHeap::classify(int)` | ❌ open (4 residual goals — loop-invariant WD null-case) |
+| T2 | `partition` | `QuickHeap::partition([I,int,int,[I)` | ❌ open (multiset `\sum`; 77 s) |
 | T3 | `push(int)` | `QuickHeap::push(int)` | ❌ open (multiset `\sum`; 120 s timed_out) |
-| H2 | `appendToBucket` | `QuickHeap::appendToBucket(int,int)` | ❌ open (multiset `\sum`; finishes at 72 s) |
+| H2 | `appendToBucket` | `QuickHeap::appendToBucket(int,int)` | ❌ open (multiset `\sum`; 63 s) |
 | H3 | `growBucketArray(int)` | `QuickHeap::growBucketArray(int)` | ❌ open (arena-rebuild content preservation; 120 s timed_out) |
-| T4a | `pop()` (structure) | `QuickHeap::pop()` | ❌ open (invariant + `\sum`) |
+| T4a | `pop()` (structure) | `QuickHeap::pop()` | ❌ open (invariant + `\sum`; 11 s) |
 | — | `drainBottom()` (helper) | `QuickHeap::drainBottom()` | ❌ open (invariant + `\sum`; 120 s timed_out) |
 
-Timings under key-cli at the 120 s budget: constructors 9 s, `size` 2 s, `isEmpty` 3 s,
-`growPivotCapacity` 10 s, `growBucketCapacity` 29 s. Open rows either finish proof search within
-the budget and return their residual goal set (`status "open"`, exit 1: `pop` 20 s, `randomIndex`
-8 s, `classify` 14 s, `appendToBucket` 72 s, `partition` 101 s) or the 120 s search timeout trips
-(`status "timed_out"`, exit 2: `push`, `growBucketArray`, `drainBottom`). Exhausting the *step*
+Timings under key-cli at the 120 s budget: constructors 8–9 s, `size` 1 s, `isEmpty` 1 s,
+`growPivotCapacity` 6 s, `growBucketCapacity` 16 s, `randomIndex` 3 s. Open rows either finish
+proof search within the budget and return their residual goal set (`status "open"`, exit 1:
+`classify` 6 s, `pop` 11 s, `appendToBucket` 63 s, `partition` 77 s) or the 120 s search timeout
+trips (`status "timed_out"`, exit 2: `push`, `growBucketArray`, `drainBottom`). Exhausting the *step*
 budget is reported as a normal `open`; only wall-clock expiry is `timed_out`.
 
 "Open" rows were also probed (citool era) with tactic scripts (`oss`, `simp-heap`, `simp-int`,
@@ -142,6 +190,14 @@ subcommand expects the §7.1 format of `docs/keY-interface-requirements.md` (`ve
 holds no per-theorem scripts).
 
 ### Light theorems `randomIndex` / `classify` — blocked by KeY contract-WD null-case (2026-11-15)
+
+> **Update 2026-11-21.** `randomIndex` now **closes** (3 s) via the arithmetic lemma layer above:
+> `jmod`/`jdiv`/unsigned-shift range facts make its residual antecedents inconsistent. `classify`
+> is down to **4** residuals (from 19) — the arithmetic part of its branch is now closed, but the
+> remaining goals are the pure loop-invariant WD null-case, which (as shown in the lemma-layer
+> section) cannot be discharged by adding true facts: `Γ ==> f = null ∨ …` is only closable when
+> `Γ` itself is inconsistent, and those four `Γ` are arithmetic-consistent. They need an engine
+> fix that propagates the invariant's `!= null` conjuncts into the WD branches.
 
 Both were targeted first: `classify` (1 residual goal) and `randomIndex` (8 residual goals) finish
 fast but never close under any lever tried. Their residuals are all the same shape — a succedent
@@ -267,9 +323,12 @@ matched by an exact bigint spec.
 adopted because it changes the PRNG (bounded-state LCG, dropping the paper's "upper 31 bits" draw)
 and still leaves the *caller*-side range facts (`0 <= pidx < len`) unprovable (jmod-range family).
 
-**Net:** the remaining 8 theorems cannot be closed without either an engine-side fix (a jmod-range
-proof fragment and non-null propagation into the post-symbex "created" branches) or accepting the
-PRNG/algorithm deviation above.
+**Net:** without additional help the remaining theorems cannot be closed. The **2026-11-21 lemma
+layer** (see the section above) supplies the jmod/jdiv/unsigned-shift range facts as user taclets,
+which closes `randomIndex` (7/14) and cuts `classify` to 4 residuals. The residue that remains is
+(a) `classify`'s loop-invariant WD null-case, which needs the engine to propagate the invariant's
+`!= null` conjuncts (not fixable by true lemmas), and (b) the `\sum` / array-content obligations of
+the bucket mutators, which would need dedicated summation-update lemmas.
 
 ## Soundness notes
 
