@@ -144,6 +144,34 @@ invariant non-null facts into the WD goals) — see the deep dive below.
 
 ## Theorem table (honest status, `verify/project.key` settings, 2026-11-21)
 
+### Attempted and rejected: `bsum` (`\sum`) lemma layer (2026-11-21)
+
+The six remaining mutator contracts (`push`, `appendToBucket`, `partition`, `pop`,
+`growBucketArray`, `drainBottom`) carry `bsum` obligations. KeY ships the core `bsum` lemmas
+(`bsum_def`, `bsum_induction_upper/lower`, `bsum_num_of_bounds`) **without `\heuristics`**, so —
+exactly like the `jmod` rules — they are excluded from automated application by
+`AnyRuleSetTacletFilter`. Re-declaring them as `userTaclets1` was tested:
+
+| setup | `pop` | `appendToBucket` |
+|---|---|---|
+| baseline | open (many residuals) | open (237 goals) |
+| `bsum_def` + inductions, HIGH | 1 goal but **timed_out** | — |
+| `bsum_def` only, 600 k steps / 240 s | still 1 goal, timed_out | — |
+| terminating bound/empty `\add` lemmas only | **566** goals | **173** goals |
+
+`bsum_def` is non-terminating on symbolic bounds (`bsum(0,nb,·) → bsum(0,nb-1,·)`); the terminating
+subset bloats instead. `pop` reaches a single goal, but it is the call-WD null disjunction (below).
+
+Dropping the `size_ == (\sum int b; 0<=b<nb; lens[b])` invariant conjunct (a scratch spec probe) did
+not help either — `pop` 11→628 goals, `appendToBucket` 237→203, `push`/`drainBottom` 109/529 —
+because `size_` then loses its sum support.
+
+**Conclusion.** The remaining 7 are *not* closable by a lemma layer on the stock KeY 3.1.0-dev:
+`classify` (and `pop`'s last goal) are the contract-WD null-hygiene wall (needs the engine to
+propagate the invariant's `!= null` conjuncts), and the `\sum`/array-content contracts additionally
+need explicit loop invariants plus split/content lemmas (substantial proof engineering). The gate
+therefore stays at 7/14 with the arithmetic lemma layer.
+
 Run: `KEY_MAX_STEPS=150000 KEY_GUARD_S=120 bash verify/verify.sh` (key-cli, KeY 3.1.0-dev) →
 **7/14 closed**. The arithmetic lemma layer (above) closes `randomIndex` on top of the previous 6;
 every previously closed theorem remains closed (and several run faster with the current engine).
