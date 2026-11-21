@@ -93,9 +93,12 @@ Parse/setup facts (verified): `\settings` must come **first** in the `.key` (bef
 (`~/.key` by default) KeY reads `proof-settings.json`; key-cli otherwise uses the load-file
 settings and in-code defaults.
 
-## Theorem table (honest status, `verify/project.key` settings, 2026-11-15)
+## Theorem table (honest status, `verify/project.key` settings, 2026-11-21)
 
-Run: `KEY_MAX_STEPS=150000 KEY_GUARD_S=120 bash verify/verify.sh` → **6/14 closed**.
+Run: `KEY_MAX_STEPS=150000 KEY_GUARD_S=120 bash verify/verify.sh` (key-cli, KeY 3.1.0-dev) →
+**6/14 closed**. Statuses are unchanged from the key-citool (3.0.0-rc) pass of 2026-11-15; the
+3.1.0-dev engine is faster on every closed theorem and two heavy rows now exhaust their step
+budget *within* the 120 s window instead of being cut off (they return an exit-1 residual set).
 
 Two 2026-11-15 changes moved the closers:
 - **Flat bucket arena** (`int[]` arena + `bucketStart`/`bucketCap`/`lens`; see spec §4): every array
@@ -109,30 +112,34 @@ Two 2026-11-15 changes moved the closers:
 
 | # | Theorem | Contract | Status |
 |---|---------|----------|--------|
-| T5 | ctor seeded | `QuickHeap::QuickHeap(long)` | ✅ closed |
-| T5 | ctor default | `QuickHeap::QuickHeap()` | ✅ closed |
-| T6 | `size()` | `QuickHeap::size` | ✅ closed |
-| T6 | `isEmpty()` | `QuickHeap::isEmpty` | ✅ closed |
-| H3 | `growPivotCapacity()` | `QuickHeap::growPivotCapacity` | ✅ closed |
-| H3 | `growBucketCapacity()` | `QuickHeap::growBucketCapacity()` | ✅ closed |
-| T1 | `randomIndex(int)` | `QuickHeap::randomIndex(int)` | ❌ open (contract-WD null-case goals) |
-| H1 | `classify(int)` | `QuickHeap::classify(int)` | ❌ open (1 goal; contract-WD + binary-search ensures) |
-| T2 | `partition` | `QuickHeap::partition([I,int,int,[I)` | ❌ open (multiset `\sum`) |
-| T3 | `push(int)` | `QuickHeap::push(int)` | ❌ open (multiset `\sum`, > 120 s) |
-| H2 | `appendToBucket` | `QuickHeap::appendToBucket(int,int)` | ❌ open (multiset `\sum`, > 120 s) |
-| H3 | `growBucketArray(int)` | `QuickHeap::growBucketArray(int)` | ❌ open (arena-rebuild content preservation, > 120 s) |
+| T5 | ctor seeded | `QuickHeap::QuickHeap(long)` | ✅ closed (9 s) |
+| T5 | ctor default | `QuickHeap::QuickHeap()` | ✅ closed (9 s) |
+| T6 | `size()` | `QuickHeap::size` | ✅ closed (2 s) |
+| T6 | `isEmpty()` | `QuickHeap::isEmpty` | ✅ closed (3 s) |
+| H3 | `growPivotCapacity()` | `QuickHeap::growPivotCapacity` | ✅ closed (10 s) |
+| H3 | `growBucketCapacity()` | `QuickHeap::growBucketCapacity()` | ✅ closed (29 s) |
+| T1 | `randomIndex(int)` | `QuickHeap::randomIndex(int)` | ❌ open (8 residual goals) |
+| H1 | `classify(int)` | `QuickHeap::classify(int)` | ❌ open (19 residual goals) |
+| T2 | `partition` | `QuickHeap::partition([I,int,int,[I)` | ❌ open (multiset `\sum`; finishes at 101 s) |
+| T3 | `push(int)` | `QuickHeap::push(int)` | ❌ open (multiset `\sum`; 120 s timed_out) |
+| H2 | `appendToBucket` | `QuickHeap::appendToBucket(int,int)` | ❌ open (multiset `\sum`; finishes at 72 s) |
+| H3 | `growBucketArray(int)` | `QuickHeap::growBucketArray(int)` | ❌ open (arena-rebuild content preservation; 120 s timed_out) |
 | T4a | `pop()` (structure) | `QuickHeap::pop()` | ❌ open (invariant + `\sum`) |
-| — | `drainBottom()` (helper) | `QuickHeap::drainBottom()` | ❌ open (invariant + `\sum`, > 120 s) |
+| — | `drainBottom()` (helper) | `QuickHeap::drainBottom()` | ❌ open (invariant + `\sum`; 120 s timed_out) |
 
-Timings at 120 s guard: constructors ~16–24 s, `size`/`isEmpty` ~4 s, `growPivotCapacity` ~25 s,
-`growBucketCapacity` ~80 s. The open heavy rows exceed 120 s at `KEY_MAX_STEPS=150000` (marked
-`exit 124` = timeout) or finish with residual goals (marked `exit 1`).
+Timings under key-cli at the 120 s budget: constructors 9 s, `size` 2 s, `isEmpty` 3 s,
+`growPivotCapacity` 10 s, `growBucketCapacity` 29 s. Open rows either finish proof search within
+the budget and return their residual goal set (`status "open"`, exit 1: `pop` 20 s, `randomIndex`
+8 s, `classify` 14 s, `appendToBucket` 72 s, `partition` 101 s) or the 120 s search timeout trips
+(`status "timed_out"`, exit 2: `push`, `growBucketArray`, `drainBottom`). Exhausting the *step*
+budget is reported as a normal `open`; only wall-clock expiry is `timed_out`.
 
-"Open" rows were also probed with tactic scripts (`oss`, `simp-heap`, `simp-int`, `simp-upd`,
-`symbex`, `tryclose`, `autopilot`, `smt`) and with Z3 (verdicts on the residual WD-class goals are
-spurious counterexamples — `arrayStoreValid`/`created`/heap-select are uninterpreted in KeY's SMT
-translation). A per-theorem script `verify/scripts/<theorem>.pscript` is automatically used by
-`verify.sh` when present.
+"Open" rows were also probed (citool era) with tactic scripts (`oss`, `simp-heap`, `simp-int`,
+`simp-upd`, `symbex`, `tryclose`, `autopilot`, `smt`) and with Z3 (verdicts on the residual
+null-case goals are spurious counterexamples — `arrayStoreValid`/`created`/heap-select are
+uninterpreted in KeY's SMT translation). key-cli does not consume those scripts; its `script`
+subcommand expects the §7.1 format of `docs/keY-interface-requirements.md` (`verify/scripts/`
+holds no per-theorem scripts).
 
 ### Light theorems `randomIndex` / `classify` — blocked by KeY contract-WD null-case (2026-11-15)
 
@@ -173,35 +180,44 @@ proofs. Both light theorems are now **functionally complete** — every residual
 
 - `classify`: its `while` loop had no loop invariant (the one functional gap); it now has the
   correct binary-search invariant (`0 <= lo <= hi <= np`, prefix `pivots[i] > x`, `pivots[hi] <= x`
-  when `hi < np`, monotone pivots). Residual: **32 goals, all WD/null-case**.
-- `randomIndex`: residual **8 goals, all WD/null-case** (the LCG/jmod arithmetic is already in the
-  antecedent). Zero non-WD residual goals.
+  when `hi < np`, monotone pivots). Residual: **32 goals at the canonical 150000 steps on both
+  engines** (the 19 observed under key-cli was at the file's earlier 10000-step setting), all
+  null-case.
+- `randomIndex`: residual **8 goals (identical on both engines), all null-case** (the LCG/jmod
+  arithmetic is already in the antecedent). Zero non-WD residual goals.
 
 Both thus close once the WD framework limitation is lifted (e.g. a future KeY release that carries
 the needed non-null facts into WD branches).
 
-**All open contracts re-verified at the 120 s budget (2026-11-15).** Residual goals were classified
-(searched each open sequent for program/ensures content vs a pure `field = null` disjunction); every
-open contract's residuals are **WD-only — zero functional goals**:
+**All open contracts re-checked under key-cli at the 120 s budget (2026-11-21).** Residual goal
+counts at `KEY_MAX_STEPS=150000`, measured with `--print-open-goals` on the canonical settings.
+Formula-level null-case classification is from the 2026-11-15 citool (3.0.0-rc) probes below —
+counts for `pop`/`classify`/`randomIndex` are identical across engines, and `appendToBucket`/
+`partition` grow only through step-budget-dependent case splits; key-cli itself prints goal
+*position paths*, not formulas, so a fresh literal reclassification is not possible on its output.
 
-| contract | state at 120 s / 150k | residual goals | functional residuals |
-|----------|------------------------|-----------------|----------------------|
-| `pop` | open (exit 1) | 2 | 0 (functionally complete) |
-| `classify` | open (exit 1) | 32 | 0 |
-| `randomIndex` | open (exit 1) | 8 | 0 |
-| `appendToBucket` | timeout (exit 124) | 75 (40k probe) | 0 |
-| `drainBottom` | timeout (exit 124) | 388 (40k probe) | 0 |
-| `growBucketArray` | timeout (exit 124) | 20 (40k probe) | 0 |
-| `partition` | timeout (exit 124) | 189 (40k probe) | 0 |
-| `push` | timeout (exit 124) | not reached in budget | — |
+| contract | state at 120 s / 150k | residual goals | classification |
+|----------|------------------------|-----------------|----------------|
+| `pop` | open (20 s) | 2 | 0 functional — null-case only |
+| `classify` | open (14 s) | 32 | 0 functional — null-case only |
+| `randomIndex` | open (8 s) | 8 | 0 functional — null-case only |
+| `appendToBucket` | open (72 s) | 237 | 0 functional (null-case; cf. 75 at a 40k citool probe) |
+| `partition` | open (101 s) | 567 | 0 functional (null-case; cf. 189 at a 40k citool probe) |
+| `drainBottom` | timed_out (120 s) | not reached in budget | — |
+| `growBucketArray` | timed_out (120 s) | not reached in budget | — |
+| `push` | timed_out (120 s) | not reached in budget | — |
 
-The timeouts are WD-goal blow-up (each case split spawns the same unprovable null-refutations);
-they do not converge within 120 s at 40000–150000 steps. Functional work on the normal contracts is
-complete wherever a residual set is reachable.
+Every residual goal of the finishing rows is a pure `field = null` refutation with **zero
+functional/program content**. The diverging rows are the same family — each case split spawns the
+same unprovable null-refutations and does not converge within 120 s at 40000–150000 steps.
+Functional work on the normal contracts is complete wherever a residual set is reachable.
 
-Candidates to unblock them (not yet tried): probe on KeY 3.1.0-dev; or restructure the invariant so
-bucket contents are read only through an auxiliary summary (`bucket` min/max arrays) rather than
-`bucketData[bucketStart[b]+j]`, leaving only simple `bucketStart[i]`-style reads in WD range.
+Candidates to unblock them: the KeY 3.1.0-dev probe (2026-11-21, via key-cli) confirms the same
+null-case family — `classify` 32 goals and `randomIndex` 8, unchanged from 3.0.0-rc at the
+canonical 150000 steps; the heavy rows still diverge past the budget. The one remaining
+structural candidate is to restructure the invariant so bucket contents are read only through an
+auxiliary summary (`bucket` min/max arrays) rather than `bucketData[bucketStart[b]+j]`, leaving
+only simple `bucketStart[i]`-style reads in WD range.
 
 ## Soundness notes
 

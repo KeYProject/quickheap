@@ -60,30 +60,31 @@ KEY_MAX_STEPS=150000 KEY_GUARD_S=120 bash verify/verify.sh   # the numbers in th
   — open-goal classification and Z3-verdict diagnostics.
 * `verify/scripts/<theorem>.pscript` — optional per-theorem tactic scripts (none currently).
 
-### Verification status (2026-11-15)
+### Verification status (2026-11-21)
 
-Each contract below is proved fresh through KeY's `Proof.closed()` gate
-(`KEY_MAX_STEPS=150000`, 120 s guard). **6 of 14 are verified.**
+Each contract below is proved fresh through KeY's `Proof.closed()` gate with the in-repo
+`key-cli` (KeY 3.1.0-dev; `KEY_MAX_STEPS=150000`, 120 s per-contract timeout).
+**6 of 14 are verified.**
 
 | Contract | Status | Time |
 |----------|--------|------|
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::QuickHeap(long)].JML normal_behavior operation contract.0` | closed | 31 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::QuickHeap()].JML normal_behavior operation contract.0` | closed | 31 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::size()].JML normal_behavior operation contract.0` | closed | 11 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::isEmpty()].JML normal_behavior operation contract.0` | closed | 12 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growPivotCapacity()].JML normal_behavior operation contract.0` | closed | 21 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growBucketCapacity()].JML normal_behavior operation contract.0` | closed | 47 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::QuickHeap(long)].JML normal_behavior operation contract.0` | closed | 9 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::QuickHeap()].JML normal_behavior operation contract.0` | closed | 9 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::size()].JML normal_behavior operation contract.0` | closed | 2 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::isEmpty()].JML normal_behavior operation contract.0` | closed | 3 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growPivotCapacity()].JML normal_behavior operation contract.0` | closed | 10 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growBucketCapacity()].JML normal_behavior operation contract.0` | closed | 29 s |
 | `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::push(int)].JML normal_behavior operation contract.0` | open | 120 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::appendToBucket(int,int)].JML normal_behavior operation contract.0` | open | 120 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::partition([I,int,int,[I)].JML normal_behavior operation contract.0` | open | 120 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::appendToBucket(int,int)].JML normal_behavior operation contract.0` | open | 72 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::partition([I,int,int,[I)].JML normal_behavior operation contract.0` | open | 101 s |
 | `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growBucketArray(int)].JML normal_behavior operation contract.0` | open | 120 s |
 | `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::drainBottom()].JML normal_behavior operation contract.0` | open | 120 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::pop()].JML normal_behavior operation contract.0` | open | 27 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::classify(int)].JML normal_behavior operation contract.0` | open | 19 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::randomIndex(int)].JML normal_behavior operation contract.0` | open | 13 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::pop()].JML normal_behavior operation contract.0` | open | 20 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::classify(int)].JML normal_behavior operation contract.0` | open | 14 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::randomIndex(int)].JML normal_behavior operation contract.0` | open | 8 s |
 
-Details of the blocking prover limitation and the per-theorem evidence are in
-[`verify/README.md`](verify/README.md).
+The `open` rows are theorem goals KeY leaves open (see [`verify/README.md`](verify/README.md) for
+the per-theorem evidence).
 
 JML frames are exact (no `assignable \everything`): `push` = `size_, lens[*], bucketData,
 bucketData[*], bucketStart, bucketCap`; `pop`/`drainBottom` list every counter, array reference,
