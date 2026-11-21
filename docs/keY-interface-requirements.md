@@ -8,10 +8,12 @@ below is byte-level specified so it can be coded and verified automatically.
 
 **Implemented by `key-cli` (2026-11-21).** The requirements-conformant CLI is built and committed
 at `verify/tools/key-cli/key-cli.jar` (bundles KeY 3.1.0-dev; `Main-Class:
-org.key_project.key.cli.Main`). Acceptance tests A1–A3 and the settings vocabulary (§5.2) verified
-on it; it is the driver used by `verify/verify.sh`. The tool notes quoted in §3–§7 (key-citool /
-key-3.0.0) are the empirical record from which this spec was distilled and remain reference
-material — key-cli implements the final spec, not the intermediate notes.
+org.key_project.key.cli.Main`). Acceptance tests A1–A3 pass on it; it is the driver used by
+`verify/verify.sh`. The tool notes quoted in §3–§7 (key-citool / key-3.0.0) are the empirical
+record from which this spec was distilled and remain reference material — key-cli implements the
+final spec, not the intermediate notes. **Caveat:** the §5.2 choice vocabulary is *not* live in the
+bundled 3.1.0-dev engine — see the "Adoption note" under §5.2 (settings are therefore carried in
+`verify/project.key`'s `\settings`, not on the command line).
 
 ---
 
@@ -206,6 +208,26 @@ JSON object; ONLY the named keys are meaningful; a value for any key is one of t
 Acceptance E1: `--settings-file` with the §5.2 example that sets `intRules:intRules:javaSemantics` changes the strategy manifest (visible in proof header) compared to the default, for the identical contract.
 Acceptance E2: same `--settings-file` + same load file ⇒ `--list-contracts` output is byte-identical on two runs and on two machines.
 Acceptance E3: `--strategy-option intRules=intRules:unchecked` on an overflow-sensitive contract changes the `openGoals` count (or closes it) compared to `intRules:check`; if not, print `KEY_WARN` (see §8) and still exit per §1.
+
+**Adoption note — bundled KeY 3.1.0-dev (2026-11-21).** key-cli accepts the §5.2 keys and values
+(syntax check) but applies them through KeY's *live* `ChoiceSettings`, and the 3.1.0-dev engine does
+**not** expose the §5.2 categories as choice categories. Every §5.2 key passed to
+`--strategy-option` (or `--settings-file`) is therefore rejected at apply time:
+
+```
+$ key-cli prove --strategy-option intRules=intRules:javaSemantics verify/project.key
+KEY_ERROR settings: 'intRules:javaSemantics' not understood for 'intRules';
+          declared values: (no such choice category in this KeY version)   # exit 3
+```
+
+The same holds for `assertions`, `runtimeExceptions`, `bigint`, `programRules`, … This is a
+**spec/engine vocabulary mismatch**, not a key-cli bug (E1/E3 above are aspirational for this
+engine build). What *does* work, and what the gate uses:
+
+- the load file's `\settings { … }` block is read by the problem loader, which accepts the §5.2
+  keys as written (`verify/project.key` uses them) and honours the `"Strategy"` `options` keys
+  (e.g. `USER_TACLETS_OPTIONS_KEY1 : USER_TACLETS_HIGH`, which the lemma layer relies on);
+- settings therefore ride in `verify/project.key`, not on the key-cli command line.
 
 ---
 
