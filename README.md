@@ -29,7 +29,9 @@ for the full design rationale.
 
 * JDK 21 (Gradle toolchain; the verified code compiles at `--release 11`)
 * Gradle 8.10 (via the wrapper, `./gradlew`)
-* For verification only: the `key-citool` 1.7.0 `-all` bundle (KeY 3.0.0-rc).
+* For verification only: `verify/tools/key-cli/key-cli.jar` — the requirements-conformant KeY
+  headless CLI ([`docs/keY-interface-requirements.md`](docs/keY-interface-requirements.md)),
+  bundling KeY 3.1.0-dev. Committed in-repo, so verification has zero downloads.
 
 ## Build & test
 
@@ -41,24 +43,22 @@ for the full design rationale.
 ## Verification
 
 The gate is `verify/verify.sh`: it proves every theorem in
-[`verify/contracts.list`](verify/contracts.list) from scratch with `key-citool` and fails unless all
-`Proof.closed()`. Settings ride in the load file [`verify/project.key`](verify/project.key).
+[`verify/contracts.list`](verify/contracts.list) from scratch with `key-cli` and fails unless all
+are `Proof.closed()` (machine-reported as `KEY_RESULT` `status: "closed"`). Settings ride in the
+load file [`verify/project.key`](verify/project.key).
 
 ```bash
-# after downloading the -all asset to verify/tools/key-citool-1.7.0/
-# (see https://github.com/wadoon/key-citool/releases/tag/v1.7.0)
-bash verify/verify.sh                       # honest matrix, 100k steps / 600 s each
+bash verify/verify.sh                       # honest matrix, 150k steps / 120 s each
 KEY_MAX_STEPS=150000 KEY_GUARD_S=120 bash verify/verify.sh   # the numbers in this README
 ```
 
 * [`verify/README.md`](verify/README.md) — CLI reference, settings findings, theorem table, and
   recorded KeY limitations.
-* [`docs/keY-interface-requirements.md`](docs/keY-interface-requirements.md) — how the project
-  uses the ci-tool/KeY interface.
+* [`docs/keY-interface-requirements.md`](docs/keY-interface-requirements.md) — the KeY headless
+  interface spec `key-cli` implements.
 * [`verify/goalviewer/GoalViewer.java`](verify/goalviewer/GoalViewer.java) / `verify/smtprobe`
   — open-goal classification and Z3-verdict diagnostics.
-* `verify/scripts/<theorem>.pscript` — optional per-theorem tactic scripts, used automatically
-  when present.
+* `verify/scripts/<theorem>.pscript` — optional per-theorem tactic scripts (none currently).
 
 ### Verification status (2026-11-15)
 

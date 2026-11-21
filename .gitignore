@@ -5,6 +5,8 @@ build/
 
 # KeY tooling (pinned download cache)
 verify/tools/
+!verify/tools/key-cli/
+!verify/tools/key-cli/key-cli.jar
 
 # IDE
 .idea/
@@ -22,6 +24,7 @@ verify/tools/
 
 # verify.sh scratch
 verify/proofs/.verify-summary.tsv
+verify/proofs/*.proof
 
 # KeY proof statistics
 *.JML normal_behavior operation contract.*.csv

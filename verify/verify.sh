@@ -1,86 +1,142 @@
 #!/usr/bin/env bash
-# Freshly proves every theorem with key-citool 1.7.0 (-all bundle, contains KeY 3.0.0-rc).
+# Freshly proves every QuickHeap theorem with key-cli — the requirements-conformant headless
+# KeY CLI (docs/keY-interface-requirements.md), bundling KeY 3.1.0-dev.
 #
-# Why ci-tool instead of the raw `--auto` CLI: the raw jar exits 0 and writes a proof
-# file EVEN WHEN a proof is not closed, so `exit 0 && file exists` was an unsound gate
-# and committed "proofs" were shells. ci-tool decides closure via KeY's Proof.closed()
-# API and exits non-zero for open proofs, so its result is trustworthy.
+# The honest gate is key-cli's Proof.closed(): KEY_RESULT status "closed" (process exit 0)
+# means the proof is closed; "open"/"timed_out"/"error" means it is not. The raw `--auto`
+# CLI exits 0 even when a proof is not closed, so key-cli's explicit status is what makes
+# this gate trustworthy (same rationale as the previous key-citool driver).
 #
-# Note: requires the explicit entry point
-#   io.github.wadoon.keycitool.CheckerKt
-# because the jar's manifest points at the nonexistent de.uka.ilkd.key.CheckerKt
-# (known upstream defect).
+# Settings ride in verify/project.key (\settings). The step budget (MaximumNumberOfAutomatic
+# Applications, §5.2 vocabulary has no step key) is taken from KEY_MAX_STEPS via a patched
+# copy of project.key — the canonical file is never modified at runtime. Per-contract
+# proof-search timeout is KEY_GUARD_S seconds (timed_out => exit 2, reported as open).
+#
+# Saved proofs (closed theorems only) land in verify/proofs/<theorem>.proof and can be
+# re-checked with `key-cli replay`.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-CITOOL_JAR="$ROOT/verify/tools/key-citool-1.7.0/key-citool-1.7.0-all.jar"
-ENTRY="io.github.wadoon.keycitool.CheckerKt"
+CLI_JAR="${KEY_CLI_JAR:-$ROOT/verify/tools/key-cli/key-cli.jar}"
 SRC_DIR="$ROOT/src/main/java"
 KEY_FILE="$ROOT/verify/project.key"
-# Settings ride in the load file (key-file `\settings`, see verify/README.md §5):
-# prove from verify/project.key when present, else fall back to the source folder.
-INPUT="$ROOT/verify/project.key"
-[ -f "$KEY_FILE" ] || INPUT="$SRC_DIR"
-LIST="$ROOT/verify/contracts.list"
+LIST="${KEY_LIST:-$ROOT/verify/contracts.list}"
 PROOF_DIR="$ROOT/verify/proofs"
-MAX_STEPS="${KEY_MAX_STEPS:-100000}"   # strategy step budget per theorem
-GUARD_S="${KEY_GUARD_S:-600}"          # wall clock guard per theorem (seconds)
-Z3_FLAG=""
-if [ "${KEY_Z3:-0}" = "1" ]; then Z3_FLAG="--z3"; fi
+MAX_STEPS="${KEY_MAX_STEPS:-150000}"
+GUARD_S="${KEY_GUARD_S:-120}"
+TIMEOUT_MS=$((GUARD_S * 1000))
 
 cd "$ROOT"
-./gradlew classes -q >/dev/null
 
-if [ ! -f "$CITOOL_JAR" ]; then
-  echo "ci-tool jar missing at $CITOOL_JAR."
-  echo "Download the release `-all` asset: https://github.com/wadoon/key-citool/releases/tag/v1.7.0"
+if [ ! -f "$CLI_JAR" ]; then
+  echo "key-cli.jar missing at $CLI_JAR."
+  echo "It is the requirements-conformant KeY CLI (docs/keY-interface-requirements.md);"
+  echo "the local build is committed at verify/tools/key-cli/ (bundles KeY 3.1.0-dev)."
   exit 2
 fi
 if [ ! -f "$LIST" ]; then
-  echo "Missing $LIST (column 1: ci-tool contract name; see verify/README.md)."
+  echo "Missing $LIST (column 1: contract name; column 2: theorem id)."
   exit 2
+fi
+
+# Prove against a patched copy of project.key: absolute \javaSource (the copy lives outside
+# the repo) and the step budget from KEY_MAX_STEPS. Without project.key we fall back to the
+# source folder and KeY defaults.
+if [ -f "$KEY_FILE" ]; then
+  RUN_KEY="$(mktemp --suffix=.key)"
+  sed -e "s/\"MaximumNumberOfAutomaticApplications\" : [0-9]*/\"MaximumNumberOfAutomaticApplications\" : $MAX_STEPS/" \
+      -e "s|\\\\javaSource \".*\"|\\\\javaSource \"$SRC_DIR\"|" "$KEY_FILE" > "$RUN_KEY"
+  trap 'rm -f "$RUN_KEY"' EXIT
+else
+  RUN_KEY="$SRC_DIR"
 fi
 
 mkdir -p "$PROOF_DIR"
 SUMMARY="$PROOF_DIR/.verify-summary.tsv"
 : > "$SUMMARY"
 fail=0
+closed=0
 
-# column 1 = ci-tool contract name; column 2 = theorem id (tab-separated)
+# staus + seconds for the last KEY_RESULT record in a log file
+parse_key_result() {
+  python3 - "$1" <<'PY'
+import json, sys
+for line in open(sys.argv[1], errors="ignore"):
+    line = line.strip()
+    if line.startswith("KEY_RESULT"):
+        try:
+            r = json.loads(line[len("KEY_RESULT"):])
+            print(f"{r.get('status','?')}\t{int(r.get('elapsedMs', 0) or 0)//1000}")
+        except Exception:
+            print("?")
+PY
+}
+
 IFS=$'\t'
 while read -r name theorem; do
   case "$name" in ''|\#*) continue;; esac
   echo "== proving $theorem =="
   RUNLOG="$(mktemp)"
-  SCRIPT_FLAG=""
-  if [ -f "$ROOT/verify/scripts/$theorem.pscript" ]; then
-    SCRIPT_FLAG="--default-script $ROOT/verify/scripts/$theorem.pscript"
-  fi
+  PROOF="$PROOF_DIR/$theorem.proof"
+  rm -f "$PROOF"
   set +e
-  OUTPUT="$(timeout "$GUARD_S" java -Xmx3g -cp "$CITOOL_JAR" "$ENTRY" --color=NO $Z3_FLAG \
-      $SCRIPT_FLAG \
-      --auto-mode-max-step "$MAX_STEPS" \
-      --contract "$name" "$INPUT" 2>&1)"
+  OUTPUT="$(timeout "$((GUARD_S + 90))" java -Xmx3g -jar "$CLI_JAR" prove \
+      --choose-contract "$name" \
+      --timeout "$TIMEOUT_MS" \
+      --proof "$PROOF" \
+      "$RUN_KEY" 2>&1)"
   RC="$?"
   set -e
   printf '%s\n' "$OUTPUT" > "$RUNLOG"
-  if [ "$RC" -eq 0 ] && printf '%s\n' "$OUTPUT" | grep -aq "Proof closed"; then
-    printf '%s\tclosed%s\n' "$theorem" "$([ -n "$SCRIPT_FLAG" ] && printf '\t(script)')" >> "$SUMMARY"
-    echo "   OK   ($(printf '%s\n' "$OUTPUT" | grep -a 'Auto-mode took\|Script execution took' | sed 's/.*//;s/^ *//' | tail -1) )"
-    rm -f "$RUNLOG"
-  else
-    printf '%s\tOPEN\n' "$theorem" >> "$SUMMARY"
-    echo "   FAILED/OPEN (exit $RC)"
-    echo "   -- tail of log --"
-    printf '%s\n' "$OUTPUT" | grep -aE 'Contract:|Proof closed|Proof open|Exception|Error' | tail -5 | sed 's/^/   /'
-    rm -f "$RUNLOG"
-    fail=1
+  PARSED="$(parse_key_result "$RUNLOG")"
+  STATUS="${PARSED%%$'\t'*}"
+  SECS="${PARSED#*$'\t'}"
+  if [ -z "$PARSED" ] && [ "$RC" -eq 124 ]; then
+    STATUS="timed_out"; SECS="0"
   fi
+  if [ -z "$PARSED" ]; then
+    STATUS="error"; SECS="0"
+  fi
+  case "$STATUS" in
+    closed)
+      printf '%s\tclosed\t%s\t%s\n' "$theorem" "$SECS" "$name" >> "$SUMMARY"
+      echo "   OK   ${SECS}s"
+      closed=$((closed + 1))
+      ;;
+    open|timed_out)
+      printf '%s\topen\t%s\t%s\n' "$theorem" "$SECS" "$name" >> "$SUMMARY"
+      echo "   OPEN ($STATUS, ${SECS}s, exit $RC)"
+      fail=1
+      ;;
+    *)
+      printf '%s\terror\t%s\t%s\n' "$theorem" "$SECS" "$name" >> "$SUMMARY"
+      echo "   ERROR (${SECS}s, exit $RC)"
+      echo "   -- tail of log --"
+      printf '%s\n' "$OUTPUT" | grep -aE 'KEY_ERROR|Error|Exception|errorMessage' | tail -4 | sed 's/^/   /'
+      fail=1
+      ;;
+  esac
+  rm -f "$RUNLOG"
 done < "$LIST"
 
+total=0; n_open=0; n_error=0
+IFS=$'\t'
+while read -r t status secs name; do
+  case "$t" in ''|\#*) continue;; esac
+  total=$((total + 1))
+  case "$status" in
+    closed) ;;
+    open) n_open=$((n_open + 1));;
+    *) n_error=$((n_error + 1));;
+  esac
+done < "$SUMMARY"
+
+echo
+echo "VERIFICATION SUMMARY: $total contracts — $closed closed, $n_open open, $n_error error"
+awk -F'\t' '{printf "  %-18s %-8s %ss   %s\n", $1, $2, $3, $4}' "$SUMMARY"
 if [ "$fail" -ne 0 ]; then
   echo "VERIFICATION FAILED — open theorems:"
-  awk -F'\t' '$2 != "closed" {print "  " $1}' "$SUMMARY"
+  awk -F'\t' '$2 != "closed" {print "  " $1 "  (" $2 ")"}' "$SUMMARY"
   exit 1
 fi
 echo "ALL PROOFS CLOSED"

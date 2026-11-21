@@ -6,6 +6,13 @@ Scope: the public interface of a KeY batch/driver mode that a script or LLM agen
 implement against **with zero ambiguity**. Every format, exit code, and acceptance test
 below is byte-level specified so it can be coded and verified automatically.
 
+**Implemented by `key-cli` (2026-11-21).** The requirements-conformant CLI is built and committed
+at `verify/tools/key-cli/key-cli.jar` (bundles KeY 3.1.0-dev; `Main-Class:
+org.key_project.key.cli.Main`). Acceptance tests A1–A3 and the settings vocabulary (§5.2) verified
+on it; it is the driver used by `verify/verify.sh`. The tool notes quoted in §3–§7 (key-citool /
+key-3.0.0) are the empirical record from which this spec was distilled and remain reference
+material — key-cli implements the final spec, not the intermediate notes.
+
 ---
 
 ## 0. Conventions

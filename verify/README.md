@@ -1,57 +1,75 @@
-# verify/ — KeY verification pipeline (key-citool 1.7.0, bundles KeY 3.0.0-rc)
+# verify/ — KeY verification pipeline (key-cli, bundles KeY 3.1.0-dev)
 
-## Pinned tool (2026-11-14)
+## Pinned tool (2026-11-21)
 
 | Role | Artifact |
 |---|---|
-| Prover driver | `verify/tools/key-citool-1.7.0/key-citool-1.7.0-all.jar` |
-| Release | https://github.com/wadoon/key-citool/releases/tag/v1.7.0 (asset `key-citool-1.7.0-all.jar`) |
-| Bundled KeY | 3.0.0-rc (`de/uka/ilkd/key/util/version` inside the jar) |
-| Requires | JDK 21; auto-mode default step budget raised via `--auto-mode-max-step` |
+| Prover driver | `verify/tools/key-cli/key-cli.jar` (committed; local build of `docs/keY-interface-requirements.md`) |
+| Bundled KeY | 3.1.0-dev (`de/uka/ilkd/key/util/version` inside the jar) |
+| Gate | `KEY_RESULT` `status: "closed"` ⇔ KeY `Proof.closed()`; exit 0 closed / 1 open / 2 timed_out / 3 error |
+| Requires | JDK 17+ |
 
-The earlier pin (`verify/tools/key-3.0.0/key-3.0.0-exe.jar`) is kept only for reference and
-**must not be used for the CI gate**.
+The previous driver (`verify/tools/key-citool-1.7.0/key-citool-1.7.0-all.jar`, KeY 3.0.0-rc,
+github.com/wadoon/key-citool) is kept only as a cross-check artifact and is **not** used for the
+gate. Proofs saved by key-cli (`verify/proofs/<theorem>.proof`, written for closed proofs only)
+can be re-checked with `key-cli replay`.
 
-## Why the tool changed (soundness incident, 2026-11-12)
+## Why the gate must be `Proof.closed()` (soundness incident, 2026-11-12)
 
 The raw KeY 3.0.0 `--auto` CLI **exits 0 and writes a `.proof` file even when a proof is not
 closed** — e.g. `Number of goals remaining open: 1`/`Not proved` in the log with exit 0. The
 project's first pipeline used `exit 0 && proof file exists` as its gate; every `.proof` committed
 under it is a ~3.4 KB shell (settings + obligation header, **zero proof steps**). Consequently **all
 theorems formerly marked "closed" (T1–T7 and the helper theorems) are actually unverified** and are
-being re-proven under the honest gate.
+re-proven under the honest gate.
 
-`key-citool` decides closure via KeY's `Proof.closed()` API and returns a non-zero exit when any
-selected contract stays open, so its result is trustworthy. It also selects contracts **by name**
-(`--contract '<name>'`), eliminating the hash-order listing instability of `\chooseContract`.
+Both key-citool (until 2026-11-21) and key-cli (now) decide closure via KeY's `Proof.closed()` API.
+key-cli reports it machine-readably in the last stdout line (`KEY_RESULT {"status": ...}`) and
+exits non-zero for open proofs. It also selects contracts **by full canonical name**
+(`--choose-contract '<NAME>'`), eliminating the hash-order listing instability of `\chooseContract`.
 
 ## CLI reference (as used here)
 
 ```bash
-CITOOL=verify/tools/key-citool-1.7.0/key-citool-1.7.0-all.jar
-ENTRY=io.github.wadoon.keycitool.CheckerKt   # manifest Main-Class is broken; pass explicitly
+CLI=verify/tools/key-cli/key-cli.jar
 
-# list contract names (dry run)
-java -Xmx3g -cp "$CITOOL" "$ENTRY" --dry-run src/main/java
+# list contracts, stable order: '<IDX>\t<target>\t<NAME>'
+java -Xmx3g -jar "$CLI" list verify/project.key
 
-# prove one contract, fresh auto-mode (no proof replay)
-java -Xmx3g -cp "$CITOOL" "$ENTRY" --color=NO --auto-mode-max-step 100000 \
-      --contract 'edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::size()].JML normal_behavior operation contract.0' \
-      src/main/java
-# exit 0 ⇔ "Proof closed." ⇔ closed; exit >0 ⇔ open (count of open proofs)
+# prove one contract by full canonical name (150000 steps, 120 s search timeout)
+java -Xmx3g -jar "$CLI" prove \
+    --choose-contract 'edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::size()].JML normal_behavior operation contract.0' \
+    --timeout 120000 \
+    verify/project.key
+# last stdout line: KEY_RESULT {"status": "closed|open|timed_out|error", "elapsedMs": ...}
+# exit: 0 closed / 1 open / 2 timed_out / 3 error
 
-# useful flags: -v, -d, --statistics <json>, --xml-output <junit.xml>,
-#   --z3 (run Z3 on open goals, if installed), --output-proof-path <dir> (save proofs),
-#   --default-script <file>, --no-auto-mode (replay only), --read-contract-names-from-file
+# re-check a saved proof against its sources
+java -Xmx2g -jar "$CLI" replay verify/proofs/size.proof   # REPLAY closed 0
+
+# §5.2 settings file / selective strategy choices (no step-budget key exists)
+java -Xmx3g -jar "$CLI" prove --settings-file verify/settings.json \
+    --strategy-option intRules=intRules:unchecked verify/project.key
 ```
 
-Verification is driven by `bash verify/verify.sh`, which reads
-`verify/contracts.list` (tab-separated: ci-tool contract name → theorem id) and proves each
-theorem fresh. Gate: exit 0 and per-theorem `Proof closed`.
+Verification is driven by `bash verify/verify.sh`, which reads `verify/contracts.list`
+(tab-separated: contract name → theorem id) and proves each theorem fresh. Notes on fidelity to
+the standing run parameters:
+
+- The step budget has **no CLI flag** — the §5.2 vocabulary holds strategy *choices* only. The
+  budget therefore comes from `verify/project.key`'s `\settings`
+  (`MaximumNumberOfAutomaticApplications`, now the canonical **150000**). `KEY_MAX_STEPS`
+  overrides it by patching a *temp copy* of `project.key` (alongside an absolute `\javaSource`);
+  the canonical file is never modified.
+- The per-contract proof-search timeout is `KEY_GUARD_S` seconds (default 120; `--timeout` wins
+  over the file's `Timeout`). Expired searches are reported `timed_out` (exit 2), shown as open.
+- Closed proofs are written to `verify/proofs/<theorem>.proof` (open proofs produce no file,
+  stale files are removed before each run).
 
 ## Settings are the main lever (verified 2026-11-14)
 
-ci-tool takes settings **only from the load file**. `verify/project.key` carries the full
+key-cli takes settings **only from the load file** (`\settings`) plus its explicit
+`--strategy-option`/`--settings-file` overrides. `verify/project.key` carries the full
 canonical `\settings { ... }` block (mirroring a proof header KeY itself emits, including the
 `"Strategy"` options). Impact on `growBucketArray` (a plain copy loop — a clean proxy):
 
@@ -71,8 +89,9 @@ is the sweet spot; do not "improve" one knob in isolation.
 
 Parse/setup facts (verified): `\settings` must come **first** in the `.key` (before
 `\javaSource`), must **not** end with `;`; a `\chooseContract` line must follow
-`\javaSource "...";` for ci-tool to enumerate contracts (14 found). KeY reads
-`~/.key/v3.0/proof-settings.json`; ci-tool otherwise uses in-code defaults.
+`\javaSource "...";` for key-cli to enumerate contracts (14 found). Per `--config-dir`
+(`~/.key` by default) KeY reads `proof-settings.json`; key-cli otherwise uses the load-file
+settings and in-code defaults.
 
 ## Theorem table (honest status, `verify/project.key` settings, 2026-11-15)
 
@@ -186,12 +205,13 @@ bucket contents are read only through an auxiliary summary (`bucket` min/max arr
 
 ## Soundness notes
 
-- Closure is **always** `Proof.closed()` from within ci-tool; never `exit 0` of the raw jar and
-  never "proof file exists".
+- Closure is **always** `Proof.closed()` via key-cli's `KEY_RESULT` status; never `exit 0` of the
+  raw jar and never "proof file exists".
 - The gate re-proves from scratch per theorem (no replay of committed proofs), so a stale or
-  hand-crafted `.proof` cannot pass. (`--no-auto-mode` exists for proof-profile CI if ever wanted.)
-- KeY's embedded version is 3.0.0-rc. Deliberate deviations from the paper are listed in the
-  design spec; proofs cover the deviations (e.g. empty-B′ branch ⇒ pivot removal).
+  hand-crafted `.proof` cannot pass. Saved proofs are a by-product of the run for `key-cli replay`
+  auditing only.
+- KeY's embedded version is 3.1.0-dev (key-cli). Deliberate deviations from the paper are listed
+  in the design spec; proofs cover the deviations (e.g. empty-B′ branch ⇒ pivot removal).
 - **Frames are exact** (2026-11-15 precision pass): no method uses `assignable \everything`.
   `push` = `size_, lens[*], bucketData, bucketData[*], bucketStart, bucketCap`;
   `pop`/`drainBottom`/`drainBottom`'s while-loop =
