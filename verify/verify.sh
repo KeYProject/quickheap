@@ -12,8 +12,9 @@
 # copy of project.key — the canonical file is never modified at runtime. Per-contract
 # proof-search timeout is KEY_GUARD_S seconds (timed_out => exit 2, reported as open).
 #
-# Saved proofs (closed theorems only) land in verify/proofs/<theorem>.proof and can be
-# re-checked with `key-cli replay`.
+# Saved proofs land in verify/proofs/<theorem>.proof for every row: a closed proof for a
+# closed contract, and a partial proof (header '// KEY_PROOF_STATUS open <n>') otherwise.
+# They are git-ignored; re-check a stored proof with `key-cli replay`.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -84,6 +85,7 @@ while read -r name theorem; do
       --choose-contract "$name" \
       --timeout "$TIMEOUT_MS" \
       --proof "$PROOF" \
+      --save-partial \
       "$RUN_KEY" 2>&1)"
   RC="$?"
   set -e

@@ -11,8 +11,8 @@
 
 The previous driver (`verify/tools/key-citool-1.7.0/key-citool-1.7.0-all.jar`, KeY 3.0.0-rc,
 github.com/wadoon/key-citool) is kept only as a cross-check artifact and is **not** used for the
-gate. Proofs saved by key-cli (`verify/proofs/<theorem>.proof`, written for closed proofs only)
-can be re-checked with `key-cli replay`.
+gate. Proofs saved by key-cli (`verify/proofs/<theorem>.proof`: closed proofs, and partial proofs
+for open contracts via `--save-partial`) can be re-checked with `key-cli replay`.
 
 ## Why the gate must be `Proof.closed()` (soundness incident, 2026-11-12)
 
@@ -63,8 +63,9 @@ the standing run parameters:
   the canonical file is never modified.
 - The per-contract proof-search timeout is `KEY_GUARD_S` seconds (default 120; `--timeout` wins
   over the file's `Timeout`). Expired searches are reported `timed_out` (exit 2), shown as open.
-- Closed proofs are written to `verify/proofs/<theorem>.proof` (open proofs produce no file,
-  stale files are removed before each run).
+- A proof is written to `verify/proofs/<theorem>.proof` for every row: the closed proof for a
+  closed contract, and a partial proof (header `// KEY_PROOF_STATUS open <n>`, via `--save-partial`)
+  for an open one. Stale files are removed before each run; the directory is git-ignored.
 
 ## Settings are the main lever (verified 2026-11-14)
 
