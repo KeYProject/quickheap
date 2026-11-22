@@ -155,14 +155,15 @@ earlier "WD/null-case" label was our `GoalViewer`'s own heuristic (it tags any s
 | `pop` | 2 (≤120 k steps) | 0 | **none** — both are the null-deref split; only `requires` 174/197 appear |
 | `appendToBucket` | 120 | 115 | `ensures` **line 444** (append-content: `bucketData[bucketStart[b]+old(lens[b])] == x`), with 442/443/445/447/449 in play; invariant line 56 in the background |
 | `growBucketArray` | 20 | 15 | `ensures` **lines 475, 477, 479, 480, 483, 485** (capacity, other-cap, lens unchanged, bounds, separation, content preservation); loop invariants 493/504/516 |
-| `push` | many | many | `ensures` 155–163 (multiset preservation) |
-| `partition` | many | many | `ensures` 642–649 (bounds, split order, multiset) |
-| `drainBottom` | many | many | `ensures` 220–241 (incl. `size_ = Σ lens`, element/pivot chain) |
+| `partition` | 176 | 171 | `ensures` **642, 643, 644, 645, 649** (bounds, split order, multiset, pivot-min case); loop invariants 656/668 |
+| `drainBottom` | 388 | 383 | postcondition block `ensures` **220–241** (incl. `size_ = Σ lens`, element/pivot chain); `requires` 197 |
+| `push` | not sampled (GoalViewer timeout) | — | `ensures` 154–163 (size + multiset preservation) — spec-inferred |
 
-The first four rows are attributed from the residual **origin labels** (GoalViewer); the last
-four from residual shape + the listed spec clauses (not yet origin-attributed). The null-deref split
-`select<int[]>(heap,self,#f)=null ∨ … ∨ self=null` has **no clause origin** — it is the engine not
-carrying the class invariant's `!= null` conjuncts into the branch.
+All rows except `push` are attributed from residual **origin labels** (GoalViewer; note the counts
+come from sampled runs at 40 k/120 k steps on key-citool 3.0.0-rc, so they are sample-dependent —
+the key-cli gate is authoritative for closed/open). `push` is spec-inferred (GoalViewer did not
+finish). The null-deref split `select<int[]>(heap,self,#f)=null ∨ … ∨ self=null` has **no clause
+origin** — it is the engine not carrying the class invariant's `!= null` conjuncts into the branch.
 
 `verify/lean/QuickHeapResiduals.lean` (Lean 3, compiles with the core library only) extracts the
 few-goal residual:
