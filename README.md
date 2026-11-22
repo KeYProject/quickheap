@@ -54,39 +54,47 @@ KEY_MAX_STEPS=150000 KEY_GUARD_S=120 bash verify/verify.sh   # the numbers in th
 
 * [`verify/README.md`](verify/README.md) — CLI reference, settings findings, theorem table, and
   recorded KeY limitations.
+* [`docs/jml-specification.md`](docs/jml-specification.md) — report explaining the JML
+  specification (class invariant conjunct by conjunct, every method contract, loop invariants,
+  frames, and the remaining obligation families).
 * [`docs/keY-interface-requirements.md`](docs/keY-interface-requirements.md) — the KeY headless
   interface spec `key-cli` implements.
 * [`verify/goalviewer/GoalViewer.java`](verify/goalviewer/GoalViewer.java) / `verify/smtprobe`
   — open-goal classification and Z3-verdict diagnostics.
 * `verify/scripts/<theorem>.pscript` — optional per-theorem tactic scripts (none currently).
 
-### Verification status (2026-11-21)
+### Verification status (2026-11-22)
 
 Each contract below is proved fresh through KeY's `Proof.closed()` gate with the in-repo
 `key-cli` (KeY 3.1.0-dev; `KEY_MAX_STEPS=150000`, 120 s per-contract timeout).
-**7 of 14 are verified.** The `randomIndex` row is closed by a documented arithmetic
-lemma layer (range facts for `jmod`/`jdiv`/unsigned shift as `userTaclets1` problem
-taclets); see [`verify/README.md`](verify/README.md#lemma--trust-layer-user-taclets-2026-11-21).
+**7 of 14 are verified.** The `randomIndex` row is closed by a documented arithmetic lemma
+layer (range facts for `jmod`/`jdiv`/unsigned shift as `userTaclets1` problem taclets); see
+[`verify/README.md`](verify/README.md#lemma--trust-layer-user-taclets-2026-11-21). Every row also
+leaves a proof file under `verify/proofs/` — the closed proof, or a partial proof for an open row
+(`--save-partial`) — git-ignored and re-checkable with `key-cli replay`.
 
 | Contract | Status | Time |
 |----------|--------|------|
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::QuickHeap(long)].JML normal_behavior operation contract.0` | closed | 9 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::QuickHeap()].JML normal_behavior operation contract.0` | closed | 8 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::size()].JML normal_behavior operation contract.0` | closed | 1 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::isEmpty()].JML normal_behavior operation contract.0` | closed | 1 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growPivotCapacity()].JML normal_behavior operation contract.0` | closed | 6 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growBucketCapacity()].JML normal_behavior operation contract.0` | closed | 16 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::QuickHeap(long)].JML normal_behavior operation contract.0` | closed | 6 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::QuickHeap()].JML normal_behavior operation contract.0` | closed | 6 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::size()].JML normal_behavior operation contract.0` | closed | 2 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::isEmpty()].JML normal_behavior operation contract.0` | closed | 2 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growPivotCapacity()].JML normal_behavior operation contract.0` | closed | 9 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growBucketCapacity()].JML normal_behavior operation contract.0` | closed | 17 s |
 | `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::randomIndex(int)].JML normal_behavior operation contract.0` | closed | 3 s |
 | `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::push(int)].JML normal_behavior operation contract.0` | open | 120 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::appendToBucket(int,int)].JML normal_behavior operation contract.0` | open | 63 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::partition([I,int,int,[I)].JML normal_behavior operation contract.0` | open | 77 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::appendToBucket(int,int)].JML normal_behavior operation contract.0` | open | 75 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::partition([I,int,int,[I)].JML normal_behavior operation contract.0` | open | 93 s |
 | `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growBucketArray(int)].JML normal_behavior operation contract.0` | open | 120 s |
 | `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::drainBottom()].JML normal_behavior operation contract.0` | open | 120 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::pop()].JML normal_behavior operation contract.0` | open | 11 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::classify(int)].JML normal_behavior operation contract.0` | open | 6 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::pop()].JML normal_behavior operation contract.0` | open | 17 s |
+| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::classify(int)].JML normal_behavior operation contract.0` | open | 10 s |
 
-The `open` rows are theorem goals KeY leaves open (see [`verify/README.md`](verify/README.md) for
-the per-theorem evidence).
+The `open` rows are goals KeY leaves open (see [`verify/README.md`](verify/README.md) for the
+per-theorem evidence). `classify` and `pop` leave only null-case goals (`==> field = null`, the
+normal form of the branch hypothesis `field != null`); `classify`'s index-out-of-bounds branch is
+closed by carrying `np < pivots.length` in its loop invariant. The other open rows leave functional
+`\sum`/array-content obligations.
 
 JML frames are exact (no `assignable \everything`): `push` = `size_, lens[*], bucketData,
 bucketData[*], bucketStart, bucketCap`; `pop`/`drainBottom` list every counter, array reference,
@@ -112,5 +120,5 @@ src/main/java/edu/kit/quickheap/QuickHeap.java   # the verified implementation +
 src/test/java/edu/kit/quickheap/                 # JUnit 5 tests
 verify/                                         # KeY gate: verify.sh, contracts.list, project.key,
                                                 #   proofs/, tools/ (downloaded), goalviewer, smtprobe
-docs/                                           # design spec, KeY interface notes, task plan
+docs/                                           # JML report, design spec, KeY interface notes, task plan
 ```
