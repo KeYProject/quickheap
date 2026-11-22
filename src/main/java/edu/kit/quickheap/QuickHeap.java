@@ -417,6 +417,7 @@ public final class QuickHeap {
         int lo = 0;
         int hi = np;
         /*@ loop_invariant 0 <= lo && lo <= hi && hi <= np
+          @   && np < pivots.length
           @   && (\forall int i; 0 <= i && i < lo; pivots[i] > x)
           @   && (hi < np ==> pivots[hi] <= x)
           @   && (\forall int i; 0 <= i && i + 1 < np; pivots[i] >= pivots[i + 1]);
@@ -425,6 +426,7 @@ public final class QuickHeap {
           @*/
         while (lo < hi) {
             int mid = lo + (hi - lo) / 2;
+            //@ assert lo <= mid && mid < hi && mid < pivots.length;
             if (pivots[mid] <= x) {
                 hi = mid;
             } else {

@@ -165,6 +165,11 @@ the key-cli gate is authoritative for closed/open). `push` is spec-inferred (Goa
 finish). The null-deref split `select<int[]>(heap,self,#f)=null ∨ … ∨ self=null` has **no clause
 origin** — it is the engine not carrying the class invariant's `!= null` conjuncts into the branch.
 
+`classify`'s *Index Out of Bounds* branch for `pivots[mid]` was closed by carrying
+`np < pivots.length` in the loop invariant and adding the test assertion
+`//@ assert lo <= mid && mid < hi && mid < pivots.length;` (both discharged); the four remaining
+`classify` goals are all the null-deref split.
+
 `verify/lean/QuickHeapResiduals.lean` (Lean 3, compiles with the core library only) extracts the
 few-goal residual:
 
