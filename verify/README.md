@@ -142,6 +142,38 @@ five-field non-null taclet was implemented and verified to fire but cannot make 
 inconsistent, so it was removed to avoid bloat). Closing them needs an engine fix (propagating
 invariant non-null facts into the WD goals) — see the deep dive below.
 
+## Residual clause map (2026-11-22)
+
+On the standard `Java Profile` this gate generates **no WD (well-definedness) proof obligations** —
+the bundled `key-cli.jar` does not even contain the `WdProfile`/`WellDefinednessCheck` classes. The
+earlier "WD/null-case" label was our `GoalViewer`'s own heuristic (it tags any succedent containing
+"null"). Excluding those null-dereference splits, the unproven **functional** clauses are:
+
+| contract | residual goals | non-null (functional) | unproven functional clause(s) (measured origins) |
+|---|---|---|---|
+| `classify` | 4 | 0 | **none** — all 4 are the `self`/five-field null-deref split; `ensures` 412–414 appear only as context |
+| `pop` | 2 (≤120 k steps) | 0 | **none** — both are the null-deref split; only `requires` 174/197 appear |
+| `appendToBucket` | 120 | 115 | `ensures` **line 444** (append-content: `bucketData[bucketStart[b]+old(lens[b])] == x`), with 442/443/445/447/449 in play; invariant line 56 in the background |
+| `growBucketArray` | 20 | 15 | `ensures` **lines 475, 477, 479, 480, 483, 485** (capacity, other-cap, lens unchanged, bounds, separation, content preservation); loop invariants 493/504/516 |
+| `push` | many | many | `ensures` 155–163 (multiset preservation) |
+| `partition` | many | many | `ensures` 642–649 (bounds, split order, multiset) |
+| `drainBottom` | many | many | `ensures` 220–241 (incl. `size_ = Σ lens`, element/pivot chain) |
+
+The first four rows are attributed from the residual **origin labels** (GoalViewer); the last
+four from residual shape + the listed spec clauses (not yet origin-attributed). The null-deref split
+`select<int[]>(heap,self,#f)=null ∨ … ∨ self=null` has **no clause origin** — it is the engine not
+carrying the class invariant's `!= null` conjuncts into the branch.
+
+`verify/lean/QuickHeapResiduals.lean` (Lean 3, compiles with the core library only) extracts the
+few-goal residual:
+
+- `residual_no_null` — the succedent is refuted given the six `!= null` facts (pure logic);
+- `residual_is_satisfiable_without_hypotheses` — without them the succedent is satisfiable, so no
+  sound lemma can close it (the goal is an engine/null-hygiene artifact, not a missing clause);
+- `jmod_ge_zero` / `jmod_lt_m` / `jdiv_ge_zero` / `jdiv_le_self` / `jdiv_lt_self` — the trusted
+  arithmetic lemma layer, proved over `ℕ` (faithful because the KeY lemmas are guarded by
+  `x ≥ 0 ∧ m ≥ 1`).
+
 ## Theorem table (honest status, `verify/project.key` settings, 2026-11-21)
 
 ### Attempted and rejected: `bsum` (`\sum`) lemma layer (2026-11-21)
