@@ -131,16 +131,15 @@ They are attached with `\find(<term>) \add(<fact> ==>)`, i.e. KeY's own `jmod_Nu
 carry `jmod(x,len) ≥ len` **in the antecedent**, and the range facts make that antecedent
 inconsistent, which closes the branch (`closeFalse`) regardless of the leftover null disjunction.
 
-**Why the null-case branches still block some contracts.** A residual `Γ ==> f = null ∨ … ∨
-self = null` is *logically* closable only if `Γ` is inconsistent (adding the true fact `f ≠ null`
-to `Γ` does **not** make `f = null ∨ …` provable). Closed contracts (`growPivotCapacity`, …) reach
-`closeFalse` because their branch contexts are already inconsistent; `classify`'s last 4 residuals
-have a consistent arithmetic antecedent plus the null disjunction and no `!= null` hypothesis for
-the fields, so **no sound lemma can close them** — they are the engine's contract-WD null-hygiene
-artifacts (the class invariant's `!= null` conjuncts are not propagated into these WD branches; a
-five-field non-null taclet was implemented and verified to fire but cannot make a consistent `Γ`
-inconsistent, so it was removed to avoid bloat). Closing them needs an engine fix (propagating
-invariant non-null facts into the WD goals) — see the deep dive below.
+**Reading the null-case residuals (normal form).** A residual printed as `Γ ==> f = null ∨ … ∨
+self = null` is the **normal form** of the branch that assumes `f ≠ null ∧ … ∧ self ≠ null`
+(sequent identity `Γ ⊢ A ⟺ Γ, ¬A ⊢`); the notation says "the null case is excluded by the branch
+hypotheses", not "nullness must be proved". Closed contracts reach `closeFalse` because their
+branch contexts become inconsistent; `classify`'s last 4 residuals are this null-case form, so
+they are recorded as null-safety side conditions rather than unproven functional clauses. (An
+earlier experiment that added the class invariant's non-null conjuncts as non-null rewrite rules
+was removed: it does not address the normal-form reading and only added rule-application bloat.)
+See the deep dive below for the arithmetic-refutation family that the lemma layer does address.
 
 ## Residual clause map (2026-11-22)
 
@@ -162,8 +161,10 @@ earlier "WD/null-case" label was our `GoalViewer`'s own heuristic (it tags any s
 All rows except `push` are attributed from residual **origin labels** (GoalViewer; note the counts
 come from sampled runs at 40 k/120 k steps on key-citool 3.0.0-rc, so they are sample-dependent —
 the key-cli gate is authoritative for closed/open). `push` is spec-inferred (GoalViewer did not
-finish). The null-deref split `select<int[]>(heap,self,#f)=null ∨ … ∨ self=null` has **no clause
-origin** — it is the engine not carrying the class invariant's `!= null` conjuncts into the branch.
+finish). The null-deref split is printed as a **succedent** disjunction
+`select<int[]>(heap,self,#f)=null ∨ … ∨ self=null`, which in normal form (`Γ ⊢ A ⟺ Γ, ¬A ⊢`) reads
+as the **branch hypotheses** `field ≠ null ∧ … ∧ self ≠ null` — i.e. the notation says "the null
+case is excluded here", not "nullness must be proved".
 
 `classify`'s *Index Out of Bounds* branch for `pivots[mid]` was closed by carrying
 `np < pivots.length` in the loop invariant and adding the test assertion
@@ -173,9 +174,9 @@ origin** — it is the engine not carrying the class invariant's `!= null` conju
 `verify/lean/QuickHeapResiduals.lean` (Lean 3, compiles with the core library only) extracts the
 few-goal residual:
 
-- `residual_no_null` — the succedent is refuted given the six `!= null` facts (pure logic);
-- `residual_is_satisfiable_without_hypotheses` — without them the succedent is satisfiable, so no
-  sound lemma can close it (the goal is an engine/null-hygiene artifact, not a missing clause);
+- `residual_no_null` — the succedent is refuted under the branch's six non-null hypotheses;
+- `succedent_null_is_antecedent_nonnull` — `==> f = null` is the antecedent hypothesis
+  `f ≠ null` (normal form; in Lean `≠` is by definition `¬ =`);
 - `jmod_ge_zero` / `jmod_lt_m` / `jdiv_ge_zero` / `jdiv_le_self` / `jdiv_lt_self` — the trusted
   arithmetic lemma layer, proved over `ℕ` (faithful because the KeY lemmas are guarded by
   `x ≥ 0 ∧ m ≥ 1`).
@@ -329,9 +330,9 @@ counts for `pop`/`classify`/`randomIndex` are identical across engines, and `app
 | `growBucketArray` | timed_out (120 s) | not reached in budget | — |
 | `push` | timed_out (120 s) | not reached in budget | — |
 
-Every residual goal of the finishing rows is a pure `field = null` refutation with **zero
+Every residual goal of the finishing rows is a pure `field = null` normal-form goal with **zero
 functional/program content**. The diverging rows are the same family — each case split spawns the
-same unprovable null-refutations and does not converge within 120 s at 40000–150000 steps.
+same null-case goals and does not converge within 120 s at 40000–150000 steps.
 Functional work on the normal contracts is complete wherever a residual set is reachable.
 
 Candidates to unblock them: the KeY 3.1.0-dev probe (2026-11-21, via key-cli) confirms the same

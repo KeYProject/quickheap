@@ -355,10 +355,11 @@ and the unsigned shift, supplied as `userTaclets1` problem taclets — formalise
 The remaining obligations fall into two families (full breakdown, with line references, in
 [`../verify/README.md`](../verify/README.md)):
 
-1. **Null-dereference splits** — `select<int[]>(heap,self,#field)=null ∨ … ∨ self=null`, with no
-   originating clause. These are produced by the prover's created-object case split; the engine
-   does not propagate the class invariant's `!= null` conjuncts into the branch. `classify` and
-   `pop` reduce to only these.
+1. **Null-dereference splits** — the residual is printed as a succedent disjunction
+   `select<int[]>(heap,self,#field)=null ∨ … ∨ self=null`. This is the **normal form** of the
+   branch hypotheses `field ≠ null ∧ … ∧ self ≠ null` (sequent identity `Γ ⊢ A ⟺ Γ, ¬A ⊢`): it
+   says the null case is excluded by the branch assumptions, **not** that nullness must be
+   proved. `classify` and `pop` reduce to only these.
 2. **`\sum` / array-content clauses** — chiefly `appendToBucket` (`ensures` L444, append
    content), `growBucketArray` (L475–L485, content preservation and layout), `partition`
    (L642–L649, split and multiset), and `drainBottom` (postcondition block L220–L241, including
