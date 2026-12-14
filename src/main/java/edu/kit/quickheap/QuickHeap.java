@@ -50,7 +50,7 @@ public final class QuickHeap {
     //@   && bucketStart.length == bucketCap.length && bucketCap.length == lens.length
     //@   && bucketStart.length >= nb && pivots.length >= nb
     //@   && (\forall int b; 0 <= b && b < nb;
-    //@        0 <= bucketStart[b] && 0 <= bucketCap[b] && 0 <= lens[b]
+    //@        0 <= bucketStart[b] && 0 < bucketCap[b] && 0 <= lens[b]
     //@        && lens[b] <= bucketCap[b]
     //@        && bucketStart[b] + bucketCap[b] <= bucketData.length)
     //@   && (\forall int b; 0 <= b && b + 1 < nb;
@@ -206,7 +206,7 @@ public final class QuickHeap {
       @       && bucketStart.length == bucketCap.length && bucketCap.length == lens.length
       @       && bucketStart.length >= nb && pivots.length >= np
       @       && (\forall int b; 0 <= b && b < nb;
-      @            0 <= bucketStart[b] && 0 <= bucketCap[b] && 0 <= lens[b]
+      @            0 <= bucketStart[b] && 0 < bucketCap[b] && 0 <= lens[b]
       @            && lens[b] <= bucketCap[b]
       @            && bucketStart[b] + bucketCap[b] <= bucketData.length)
       @       && (\forall int b; 0 <= b && b + 1 < nb;
@@ -232,7 +232,7 @@ public final class QuickHeap {
       @       && bucketStart.length == bucketCap.length && bucketCap.length == lens.length
       @       && bucketStart.length >= nb && pivots.length >= np
       @       && (\forall int b; 0 <= b && b < nb;
-      @            0 <= bucketStart[b] && 0 <= bucketCap[b] && 0 <= lens[b]
+      @            0 <= bucketStart[b] && 0 < bucketCap[b] && 0 <= lens[b]
       @            && lens[b] <= bucketCap[b]
       @            && bucketStart[b] + bucketCap[b] <= bucketData.length)
       @       && (\forall int b; 0 <= b && b + 1 < nb;
@@ -259,7 +259,7 @@ public final class QuickHeap {
           @   && bucketStart.length == bucketCap.length && bucketCap.length == lens.length
           @   && bucketStart.length >= nb && pivots.length >= np
           @   && (\forall int b; 0 <= b && b < nb;
-          @        0 <= bucketStart[b] && 0 <= bucketCap[b] && 0 <= lens[b]
+          @        0 <= bucketStart[b] && 0 < bucketCap[b] && 0 <= lens[b]
           @        && lens[b] <= bucketCap[b]
           @        && bucketStart[b] + bucketCap[b] <= bucketData.length)
           @   && (\forall int b; 0 <= b && b + 1 < nb;
