@@ -360,12 +360,13 @@ public final class QuickHeap {
         if (nb != np + 1) {
             return false;
         }
+        if (bucketData == null || bucketStart == null || bucketCap == null
+                || lens == null || pivots == null) {
+            return false;
+        }
         if (nb > bucketStart.length || nb > lens.length || nb > bucketCap.length
                 || np > pivots.length || bucketStart.length != bucketCap.length
                 || bucketCap.length != lens.length) {
-            return false;
-        }
-        if (bucketData == null || bucketStart == null || bucketCap == null) {
             return false;
         }
         for (int i = 0; i + 1 < np; i++) {
@@ -397,10 +398,16 @@ public final class QuickHeap {
                 return false;
             }
         }
+        if (nb > 0 && size_ > 0 && lens[nb - 1] < 1) {
+            return false;
+        }
+        if (size_ == 0) {
+            return nb == 1 && lens[0] == 0;
+        }
         if (sum != size_) {
             return false;
         }
-        return size_ != 0 || (nb == 1 && lens[0] == 0);
+        return true;
     }
 
     /**
