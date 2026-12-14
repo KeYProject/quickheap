@@ -484,6 +484,27 @@ public class QuickHeap {
         lens[b]++;
         size_++;
         splitSizeAt(b);
+        splitCountAt(b);
+    }
+
+    /** Verification lemma: one-step `bsum` split for the multiset count. */
+    /*@ normal_behavior
+      @   requires 0 <= b && b < nb;
+      @   assignable \nothing;
+      @   ensures (\forall int v;
+      @       (\sum int b2; 0 <= b2 && b2 < nb;
+      @         (\sum int i; 0 <= i && i < lens[b2];
+      @           (bucketData[bucketStart[b2] + i] == v ? 1 : 0)))
+      @       == (\sum int b2; 0 <= b2 && b2 < b;
+      @             (\sum int i; 0 <= i && i < lens[b2];
+      @               (bucketData[bucketStart[b2] + i] == v ? 1 : 0)))
+      @        + (\sum int i; 0 <= i && i < lens[b];
+      @             (bucketData[bucketStart[b] + i] == v ? 1 : 0))
+      @        + (\sum int b2; b + 1 <= b2 && b2 < nb;
+      @             (\sum int i; 0 <= i && i < lens[b2];
+      @               (bucketData[bucketStart[b2] + i] == v ? 1 : 0))));
+      @*/
+    void splitCountAt(int b) {
     }
 
     /** Verification lemma: one-step `bsum` split for the size bookkeeping. */

@@ -16,3 +16,4 @@ edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::drainBottom()].JML norm
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::classify(int)].JML normal_behavior operation contract.0	classify
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::isEmpty()].JML normal_behavior operation contract.0	isEmpty
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::splitSizeAt(int)].JML normal_behavior operation contract.0	splitSizeAt
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::splitCountAt(int)].JML normal_behavior operation contract.0	splitCountAt
