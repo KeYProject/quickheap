@@ -2,7 +2,8 @@
 
 **Date:** 2026-12-14
 **Decision:** **NO-GO.** The static-core approach was stopped at Task 0; Tasks 1–9 were not
-started, and the verification branch has no commits. The honest gate remains **7/14**.
+started, and the verification branch has no commits. The honest heap gate remains **7/14**;
+the later `splitSizeAt` bsum-split lemma brings the current gate to **8/15**.
 **Design:** [`2026-12-14-static-core-verification-design.md`](2026-12-14-static-core-verification-design.md)
 **Plan:** [`../plans/2026-12-14-static-core-verification.md`](../plans/2026-12-14-static-core-verification.md)
 

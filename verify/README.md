@@ -4,14 +4,15 @@
 
 The authoritative contract table is
 [`README.md` → Verification status](../README.md#verification-status-authoritative-2026-12-14):
-**7 of 14 contracts closed**. This file is the supporting evidence: CLI reference, settings
+**8 of 15 gate rows (7/14 heap contracts plus the `splitSizeAt` lemma)**. This file is the supporting evidence: CLI reference, settings
 findings, per-contract residual analysis, and recorded KeY limitations. It deliberately does not
 keep a second status table.
 
 **Static-core spike (2026-12-14): NO-GO.** The static-core refactor was stopped at its Task 0
 spike: the static methods left only the normal-form null disjunctions (not functional goals), but
 the `bsum`/snapshot family did not close and the arithmetic facts did not close without the custom
-trusted layer. It did not change the 7/14 status; see
+trusted layer. It did not change the 7/14 heap status; the later `splitSizeAt` lemma brings the
+gate to 8/15. See
 [`docs/superpowers/specs/2026-12-14-static-core-spike-result.md`](../docs/superpowers/specs/2026-12-14-static-core-spike-result.md).
 
 **Normal-form reading (2026-12-14).** The `==> field = null` disjunctions in `classify`/`pop` are

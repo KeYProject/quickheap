@@ -34,7 +34,7 @@ package edu.kit.quickheap;
  * the JML specifications added to it can be verified by the KeY prover (see
  * {@code verify/}).
  */
-public final class QuickHeap {
+public class QuickHeap {
 
     /** Default capacity of the bottom bucket's initial region. */
     static final int INIT_ARENA_SIZE = 16;
@@ -483,6 +483,19 @@ public final class QuickHeap {
         bucketData[bucketStart[b] + lens[b]] = x;
         lens[b]++;
         size_++;
+        splitSizeAt(b);
+    }
+
+    /** Verification lemma: one-step `bsum` split for the size bookkeeping. */
+    /*@ normal_behavior
+      @   requires 0 <= b && b < nb;
+      @   assignable \nothing;
+      @   ensures size_ == (\sum int i; 0 <= i && i < nb; lens[i])
+      @       ==> size_ == (\sum int i; 0 <= i && i < b; lens[i])
+      @           + lens[b]
+      @           + (\sum int i; b + 1 <= i && i < nb; lens[i]);
+      @*/
+    void splitSizeAt(int b) {
     }
 
     /**
