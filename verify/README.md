@@ -143,8 +143,8 @@ settings and in-code defaults.
 
 The residual goals of the open contracts are KeY-internal fragments the automatic strategy cannot
 discharge (root-cause deep dive below). Two families matter: **arithmetic refutations**
-(`jmod(x,m) >= m`, `jmod(x,m) <= -1`, `jdiv(...) >= ...`) and the post-symbex **null-case
-disjunction** (`field = null ∨ … ∨ self = null`). `verify/project.key` now carries a
+(`jmod(x,m) >= m`, `jmod(x,m) <= -1`, `jdiv(...) >= ...`) and the post-symbex **null-disjunction
+goal shape** (`field = null ∨ … ∨ self = null`). `verify/project.key` now carries a
 problem-specific **arithmetic** taclet layer; it closes `randomIndex` and shrinks `classify`.
 
 **Mechanism (important).** Rules in a `.key` `\rules { … }` block are only applied automatically if
@@ -170,35 +170,48 @@ a **formula**-constant in `\replacewith` is lowercase `false`; uppercase `FALSE`
 | `jmod_lt_m` | `x ≥ 0 ∧ m ≥ 1 → jmod(x,m) < m` |
 | `jdiv_ge_zero` / `jdiv_le_num` | `x ≥ 0 ∧ m ≥ 1 → 0 ≤ jdiv(x,m) ≤ x` |
 | `jdiv_lt_num` | `x ≥ 1 ∧ m ≥ 2 → jdiv(x,m) < x` |
-| `unsigned_shift_non_negative` | `0 ≤ javaUnsignedShiftRightLong(x,n)` |
+| `unsigned_shift_non_negative` | `0 ≤ javaUnsignedShiftRightLong(x,n)` — **see trust gap below** |
+
+**Trust gap: `unsigned_shift_non_negative` is unguarded.** The rule as written claims
+`0 ≤ javaUnsignedShiftRightLong(x,n)` for every shift count `n`, which is false in general: Java
+masks a `long` shift distance to 6 bits, so `x >>> 0` is `x`, which can be negative (the result is
+non-negative only for `1 <= n && n <= 63`). The in-tree proof uses only `state >>> 33`, so
+`randomIndex`'s result is unaffected, but the rule is unsound as a general lemma. Follow-up for the
+verification work (not done here, and requires editing `verify/project.key`): add the guard
+`1 <= n && n <= 63`, or replace the general rule with a use-specific instance for the literal
+shift count.
 
 They are attached with `\find(<term>) \add(<fact> ==>)`, i.e. KeY's own `jmod_NumPos` lemma shape
 (`\add` a true fact when the term occurs). They are what makes `randomIndex` close: its residuals
 carry `jmod(x,len) ≥ len` **in the antecedent**, and the range facts make that antecedent
 inconsistent, which closes the branch (`closeFalse`) regardless of the leftover null disjunction.
 
-**Reading the null-case residuals (normal form).** A residual printed as `Γ ==> f = null ∨ … ∨
-self = null` is the **normal form** of the branch that assumes `f ≠ null ∧ … ∧ self ≠ null`
-(sequent identity `Γ ⊢ A ⟺ Γ, ¬A ⊢`); the notation says "the null case is excluded by the branch
-hypotheses", not "nullness must be proved". Closed contracts reach `closeFalse` because their
-branch contexts become inconsistent; `classify`'s last residuals (4 in this sample, 32 in
-another) are this null-case form, so
-they are recorded as null-safety side conditions rather than unproven functional clauses. (An
-earlier experiment that added the class invariant's non-null conjuncts as non-null rewrite rules
-was removed: it does not address the normal-form reading and only added rule-application bloat.)
-See the deep dive below for the arithmetic-refutation family that the lemma layer does address.
+**The null-case reading is a diagnostic, not a proof.** A saved partial proof's residual for
+`classify`/`pop` has `created(...) = TRUE`, `wellFormed(heap)`, and bookkeeping-invariant facts in
+the antecedent, and a succedent `bucketStart = null ∨ … ∨ self = null`; the non-null hypotheses
+`field ≠ null` are not visibly in the antecedent. One can *interpret* that succedent as the normal
+form of an assumed non-null branch (sequent identity `Γ ⊢ A ⟺ Γ, ¬A ⊢`); this is the reading
+implemented by the `GoalViewer` heuristic and modelled in the Lean file, but it is **not a KeY
+proof**. In particular the Lean `residual_no_null` theorem assumes the six non-null hypotheses and
+then proves the disjunction false, so it does not close the actual residual. These goals are
+therefore recorded as **open**, not as discharged null-safety side conditions; that does not by
+itself mean they are functional bugs. (An earlier experiment that added the class invariant's
+non-null conjuncts as non-null rewrite rules was removed: it did not change this reading and only
+added rule-application bloat.) See the deep dive below for the arithmetic-refutation family that
+the lemma layer does address.
 
 ## Residual clause map (2026-11-22)
 
 On the standard `Java Profile` this gate generates **no WD (well-definedness) proof obligations** —
 the bundled `key-cli.jar` does not even contain the `WdProfile`/`WellDefinednessCheck` classes. The
-earlier "WD/null-case" label was our `GoalViewer`'s own heuristic (it tags any succedent containing
-"null"). Excluding those null-dereference splits, the unproven **functional** clauses are:
+"WD/null-case" label for the residuals is our `GoalViewer`'s heuristic (it tags any succedent
+containing "null"); it is a classification, not a proof. The table below reports origin labels from
+one sample, not discharged obligations:
 
-| contract | residual goals (one sample) | non-null (functional) | unproven functional clause(s) (measured origins) |
+| contract | residual goals (one sample) | non-null origin labels (sample) | unproven clause(s) (measured origins; open unless stated) |
 |---|---|---|---|
-| `classify` | 4 (this sample; 32 in another) | 0 | **none** — all are the `self`/five-field null-deref split; `ensures` 412–414 appear only as context |
-| `pop` | 2 (≤120 k steps) | 0 | **none** — both are the null-deref split; only `requires` 174/197 appear |
+| `classify` | 4 (this sample; 32 in another) | — | **open null-disjunction goal**; no functional origin label in this sample, but the null-hygiene reading is diagnostic only (see above) |
+| `pop` | 2 (≤120 k steps) | — | **open null-disjunction goal**; no functional origin label in this sample, same caveat |
 | `appendToBucket` | 120 (this sample; 75–237 in others) | 115 | `ensures` **line 444** (append-content: `bucketData[bucketStart[b]+old(lens[b])] == x`), with 442/443/445/447/449 in play; invariant line 56 in the background |
 | `growBucketArray` | 20 | 15 | `ensures` **lines 475, 477, 479, 480, 483, 485** (capacity, other-cap, lens unchanged, bounds, separation, content preservation); loop invariants 493/504/516 |
 | `partition` | 176 (this sample; 189–567 in others) | 171 | `ensures` **642, 643, 644, 645, 649** (bounds, split order, multiset, pivot-min case); loop invariants 656/668 |
@@ -209,21 +222,24 @@ All rows except `push` are attributed from residual **origin labels** (GoalViewe
 come from sampled runs at 40 k/120 k steps on key-citool 3.0.0-rc, so they are sample-dependent —
 the key-cli gate is authoritative for closed/open). `push` is spec-inferred (GoalViewer did not
 finish). The null-deref split is printed as a **succedent** disjunction
-`select<int[]>(heap,self,#f)=null ∨ … ∨ self=null`, which in normal form (`Γ ⊢ A ⟺ Γ, ¬A ⊢`) reads
-as the **branch hypotheses** `field ≠ null ∧ … ∧ self ≠ null` — i.e. the notation says "the null
-case is excluded here", not "nullness must be proved".
+`select<int[]>(heap,self,#f)=null ∨ … ∨ self=null`. The normal-form reading (`Γ ⊢ A ⟺ Γ, ¬A ⊢`)
+would turn it into the branch hypotheses `field ≠ null ∧ … ∧ self ≠ null`, but those hypotheses
+are not visibly present in the saved residual; the reading is a diagnostic interpretation, not a
+proof, so the goal remains open.
 
 `classify`'s *Index Out of Bounds* branch for `pivots[mid]` was closed by carrying
 `np < pivots.length` in the loop invariant and adding the test assertion
 `//@ assert lo <= mid && mid < hi && mid < pivots.length;` (both discharged); the four remaining
-`classify` goals are all the null-deref split.
+`classify` goals in this sample carry the null-disjunction shape (classification, not discharge).
 
-`verify/lean/QuickHeapResiduals.lean` (Lean 3, compiles with the core library only) extracts the
-few-goal residual:
+`verify/lean/QuickHeapResiduals.lean` (Lean 3, compiles with the core library only) is an
+explanatory model of the reading, **not** a proof of the KeY residual:
 
-- `residual_no_null` — the succedent is refuted under the branch's six non-null hypotheses;
-- `succedent_null_is_antecedent_nonnull` — `==> f = null` is the antecedent hypothesis
-  `f ≠ null` (normal form; in Lean `≠` is by definition `¬ =`);
+- `residual_no_null` — a tautology: the succedent is false **if** one *assumes* the six non-null
+  hypotheses. It does not establish that those hypotheses are in the KeY antecedent, so it does
+  not close the actual residual;
+- `succedent_null_is_antecedent_nonnull` — the definitional identity `f ≠ none = ¬(f = none)`; it
+  records the normal-form reading, not a proof of the residual;
 - `jmod_ge_zero` / `jmod_lt_m` / `jdiv_ge_zero` / `jdiv_le_self` / `jdiv_lt_self` — the trusted
   arithmetic lemma layer, proved over `ℕ` (faithful because the KeY lemmas are guarded by
   `x ≥ 0 ∧ m ≥ 1`).
@@ -251,7 +267,7 @@ exactly like the `jmod` rules — they are excluded from automated application b
 | terminating bound/empty `\add` lemmas only | **566** goals | **173** goals |
 
 `bsum_def` is non-terminating on symbolic bounds (`bsum(0,nb,·) → bsum(0,nb-1,·)`); the terminating
-subset bloats instead. `pop` reaches a single goal, but it is the call-WD null disjunction (below).
+subset bloats instead. `pop` reaches a single goal, but it has the null-disjunction shape (below).
 
 Dropping the `size_ == (\sum int b; 0<=b<nb; lens[b])` invariant conjunct (a scratch spec probe) did
 not help either — `pop` 11→628 goals, `appendToBucket` 237→203, `push`/`drainBottom` 109/529 —
@@ -286,20 +302,19 @@ reported as a normal `open`; only wall-clock expiry is `timed_out`.
 
 "Open" rows were also probed (citool era) with tactic scripts (`oss`, `simp-heap`, `simp-int`,
 `simp-upd`, `symbex`, `tryclose`, `autopilot`, `smt`) and with Z3 (verdicts on the residual
-null-case goals are spurious counterexamples — `arrayStoreValid`/`created`/heap-select are
+null-shaped goals are spurious counterexamples — `arrayStoreValid`/`created`/heap-select are
 uninterpreted in KeY's SMT translation). key-cli does not consume those scripts; its `script`
 subcommand expects the §7.1 format of `docs/keY-interface-requirements.md` (`verify/scripts/`
 holds no per-theorem scripts).
 
-### Light theorems `randomIndex` / `classify` — blocked by KeY contract-WD null-case (2026-11-15)
+### Light theorems `randomIndex` / `classify` — residual null-disjunction goals (2026-11-15)
 
 > **Update 2026-11-21.** `randomIndex` now **closes** (3 s) via the arithmetic lemma layer above:
-> `jmod`/`jdiv`/unsigned-shift range facts make its residual antecedents inconsistent. `classify`
-> is down to **4** residuals (from 19) — the arithmetic part of its branch is now closed, but the
-> remaining goals are the pure loop-invariant WD null-case, which (as shown in the lemma-layer
-> section) cannot be discharged by adding true facts: `Γ ==> f = null ∨ …` is only closable when
-> `Γ` itself is inconsistent, and those four `Γ` are arithmetic-consistent. They need an engine
-> fix that propagates the invariant's `!= null` conjuncts into the WD branches.
+> `jmod`/`jdiv` range facts make its residual antecedents inconsistent. `classify` is down to
+> **4** residuals (from 19) in that sample — the arithmetic part of its branch is now closed, but
+> the remaining goals have the null-disjunction shape. The null-hygiene reading is a diagnostic
+> interpretation (GoalViewer heuristic / normal-form argument), not a proof: the cited non-null
+> facts are not visibly in the saved antecedent, so these goals remain open.
 
 Both were targeted first: `classify` (1 residual goal) and `randomIndex` (8 residual goals) finish
 fast but never close under any lever tried. Their residuals are all the same shape — a succedent
@@ -309,71 +324,75 @@ disjunction
 bucketStart = null  ∨  bucketData = null  ∨  bucketCap = null  ∨  lens = null  ∨  pivots = null  ∨  self = null
 ```
 
-whose antecedent carries `created(field) = TRUE` and all instantiated invariant facts, but **no
-non-null fact** for any of the five arrays (KeY does not include the class-invariant `!= null`
-conjuncts as hypotheses in these WD branches, and `created` does not imply non-null in the
-calculus). The disjunction is logically false yet underivable, so auto-mode leaves it open.
+whose antecedent carries `created(field) = TRUE` and instantiated invariant facts, but **no
+visibly non-null fact** for any of the five arrays (`created` does not imply non-null in the
+calculus). Under *assumed* non-nullness the disjunction would be trivially false, but that
+assumption is not visibly in the sequent, so the goal stays open. Whether it is pure null hygiene
+or conceals a functional obligation is not established by this evidence.
 
 Levers tried (each as a controlled variant, all neutral or worse):
 
 | Lever | Result |
 |-------|--------|
-| `classify`: add a correct binary-search `loop_invariant` (lo ≤ hi ≤ np, prefix `> x`, `pivots[hi] <= x`, monotone pivots) | 1 goal → **32** null-case goals (same WD, now at loop-invariant boundaries) |
+| `classify`: add a correct binary-search `loop_invariant` (lo ≤ hi ≤ np, prefix `> x`, `pivots[hi] <= x`, monotone pivots) | 1 goal → **32** null-shaped goals (same shape, now at loop-invariant boundaries) |
 | `//@ non_null` on the five array fields | parsed, **inert** (not folded into WD) |
 | `@helper` on `randomIndex`/`classify` | no change |
 | explicit `requires pivots != null && np <= pivots.length` (`classify`) | no change |
 | `assignable \everything` / omitted `assignable` (`randomIndex`) | no change |
-| Invariant-strength bisection down to a minimal V5 invariant (nulls + counters + lengths + empty-definition) | `randomIndex` still **6** null-case goals; `size` closes |
+| Invariant-strength bisection down to a minimal V5 invariant (nulls + counters + lengths + empty-definition) | `randomIndex` still **6** null-shaped goals; `size` closes |
 
-Root cause is the same family as the `arrayStoreValid` limitation: KeY's contract-WD framework
-generates heap-array null-checks it cannot discharge. `size`/`isEmpty`/`growPivotCapacity`/
+One hypothesis (not established by this evidence) is that the goals are in the same family as the
+`arrayStoreValid` limitation: KeY's contract-WD framework may generate heap-array null-checks it
+cannot discharge. `size`/`isEmpty`/`growPivotCapacity`/
 `growBucketCapacity` close because their proofs route around these goals (finitely-created arrays,
 `assignable \nothing`, per-element monotonicity); `randomIndex` (mutates `long state`, so the
 post-state invariant WD is re-derived) and `classify` (its ensures reads `pivots[\result]`) do not.
 
-**Status after the "normal contracts only" pass (2026-11-15).** Per project direction, the WD
-obligations themselves are out of scope for now; the focus is the *normal* (functional) contract
-proofs. Both light theorems are now **functionally complete** — every residual goal is a pure
-`WD/null-case` null-refutation and none contain program/ensures content:
+**Status after the "normal contracts only" pass (2026-11-15; diagnostic only).** Per project
+direction, the WD obligations were set aside and the focus moved to the *normal* spec contracts.
+The pass observed that the reachable residuals for the light theorems have a null-disjunction
+shape, but the null-hygiene reading is a diagnostic interpretation, not a proof; the pass did not
+discharge them. (`randomIndex` was closed later by the arithmetic lemma layer; `classify` remains
+open.) Residual counts are samples:
 
-- `classify`: its `while` loop had no loop invariant (the one functional gap); it now has the
-  correct binary-search invariant (`0 <= lo <= hi <= np`, prefix `pivots[i] > x`, `pivots[hi] <= x`
-  when `hi < np`, monotone pivots). Residual: **32 goals at the canonical 150000 steps on both
-  engines** (the 19 observed under key-cli was at the file's earlier 10000-step setting), all
-  null-case.
-- `randomIndex`: residual **8 goals (identical on both engines), all null-case** (the LCG/jmod
-  arithmetic is already in the antecedent). Zero non-WD residual goals.
+- `classify`: its `while` loop had no loop invariant; it now has the correct binary-search
+  invariant (`0 <= lo <= hi <= np`, prefix `pivots[i] > x`, `pivots[hi] <= x` when `hi < np`,
+  monotone pivots). Residual: **32 goals at the canonical 150000 steps on both engines** (the 19
+  observed under key-cli was at the file's earlier 10000-step setting), null-disjunction shaped
+  by classification — not discharged.
+- `randomIndex`: before the arithmetic layer closed it, a sample showed **8 goals of the same
+  shape** (the LCG/jmod arithmetic was already in the antecedent). It was the arithmetic layer,
+  not null reasoning, that closed it.
 
-Both thus close once the WD framework limitation is lifted (e.g. a future KeY release that carries
-the needed non-null facts into WD branches).
+The arithmetic layer closed `randomIndex`; `classify` remains open, so no "functional completion"
+is claimed here.
 
 **All open contracts re-checked under key-cli at the 120 s budget (2026-11-21; counts are
 samples).** Residual goal counts at `KEY_MAX_STEPS=150000`, measured with `--print-open-goals` on
 the canonical settings.
-Formula-level null-case classification is from the 2026-11-15 citool (3.0.0-rc) probes below —
+Formula-level null-shape classification is from the 2026-11-15 citool (3.0.0-rc) probes below —
 counts for `pop`/`classify`/`randomIndex` are identical across engines, and `appendToBucket`/
 `partition` grow only through step-budget-dependent case splits; key-cli itself prints goal
 *position paths*, not formulas, so a fresh literal reclassification is not possible on its output.
 
-| contract | state at 120 s / 150k (sample) | residual goals (sample) | classification |
+| contract | state at 120 s / 150k (sample) | residual goals (sample) | classification (heuristic, all open) |
 |----------|------------------------|-----------------|----------------|
-| `pop` | open (20 s) | 2 | 0 functional — null-case only |
-| `classify` | open (14 s) | 32 | 0 functional — null-case only |
-| `randomIndex` | open (8 s) | 8 | 0 functional — null-case only |
-| `appendToBucket` | open (72 s) | 237 | 0 functional (null-case; cf. 75 at a 40k citool probe) |
-| `partition` | open (101 s) | 567 | 0 functional (null-case; cf. 189 at a 40k citool probe) |
+| `pop` | open (20 s) | 2 | open null-disjunction goal; null-hygiene reading diagnostic only |
+| `classify` | open (14 s) | 32 | open null-disjunction goal; null-hygiene reading diagnostic only |
+| `randomIndex` | open (8 s) | 8 | null-disjunction shaped; later closed by the arithmetic lemma layer |
+| `appendToBucket` | open (72 s) | 237 | functional `\sum`/array-content obligations (cf. 75 at a 40k citool probe) |
+| `partition` | open (101 s) | 567 | functional `\sum`/array-content obligations (cf. 189 at a 40k citool probe) |
 | `drainBottom` | timed_out (120 s) | not reached in budget | — |
 | `growBucketArray` | timed_out (120 s) | not reached in budget | — |
 | `push` | timed_out (120 s) | not reached in budget | — |
 
-Every residual goal of the finishing rows is a pure `field = null` normal-form goal with **zero
-functional/program content**. The diverging rows are the same family — each case split spawns the
-same null-case goals and does not converge within 120 s at 40000–150000 steps.
-Functional work on the normal contracts is complete wherever a residual set is reachable.
+The finishing rows' sampled residuals have a null-disjunction shape, but that is a classification,
+not evidence that the goals are discharged. The diverging rows also spawn the same shape and do not
+converge within 120 s at 40000–150000 steps. No row in this table is closed by this analysis.
 
-Candidates to unblock them: the KeY 3.1.0-dev probe (2026-11-21, via key-cli) confirms the same
-null-case family — `classify` 32 goals and `randomIndex` 8, unchanged from 3.0.0-rc at the
-canonical 150000 steps; the heavy rows still diverge past the budget. The one remaining
+The KeY 3.1.0-dev probe (2026-11-21, via key-cli) shows the same null-shaped residuals —
+`classify` 32 goals and `randomIndex` 8, unchanged from 3.0.0-rc at the canonical 150000 steps; the
+heavy rows still diverge past the budget. The one remaining
 structural candidate is to restructure the invariant so bucket contents are read only through an
 auxiliary summary (`bucket` min/max arrays) rather than `bucketData[bucketStart[b]+j]`, leaving
 only simple `bucketStart[i]`-style reads in WD range.
@@ -427,12 +446,12 @@ adopted because it changes the PRNG (bounded-state LCG, dropping the paper's "up
 and still leaves the *caller*-side range facts (`0 <= pidx < len`) unprovable (jmod-range family).
 
 **Net:** without additional help the remaining theorems cannot be closed. The **2026-11-21 lemma
-layer** (see the section above) supplies the jmod/jdiv/unsigned-shift range facts as user taclets,
-which closes `randomIndex` (7/14) and cuts `classify` to 4 residuals in that sample (32 in
-another). The residue that remains is
-(a) `classify`'s loop-invariant WD null-case, which needs the engine to propagate the invariant's
-`!= null` conjuncts (not fixable by true lemmas), and (b) the `\sum` / array-content obligations of
-the bucket mutators, which would need dedicated summation-update lemmas.
+layer** (see the section above) supplies the jmod/jdiv range facts, plus a use-specific
+unsigned-shift instance (the general rule as written is unguarded — see the trust gap above); it
+closes `randomIndex` (7/14) and cuts `classify` to 4 residuals in that sample (32 in another).
+`classify` and `pop` still leave an open null-disjunction goal; treating it as null hygiene is a
+diagnostic interpretation, not a proof, so those rows remain open. The `\sum` / array-content
+obligations of the bucket mutators would need dedicated summation-update lemmas.
 
 ## Soundness notes
 

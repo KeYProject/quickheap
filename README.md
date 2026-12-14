@@ -112,14 +112,21 @@ Interpretation:
   decrease. It says nothing about the returned value or about element preservation, and its proof
   is open. The `drainBottom()` helper carries a richer contract, but that proof is open too.
 * `randomIndex` is closed only because of a trusted, problem-specific arithmetic taclet layer
-  (range facts for `jmod`/`jdiv`/unsigned shift, attached as `userTaclets1` rules in
+  (range facts for `jmod`/`jdiv` plus a use-specific unsigned-shift fact, attached as
+  `userTaclets1` rules in
   `verify/project.key`); see
   [`verify/README.md`](verify/README.md#lemma--trust-layer-user-taclets-2026-11-21). These
   lemmas are not re-proved by this pipeline.
-* `classify` and `pop` leave null-case goals — the normal form of the branch hypothesis
-  `field != null` — plus remaining functional obligations for the other rows; see
-  [`verify/README.md`](verify/README.md) for the per-contract evidence. Residual goal counts are
-  sample- and engine-dependent and are not part of this status.
+* `classify` and `pop` leave an **open goal** whose succedent is a null disjunction
+  (`bucketStart = null ∨ … ∨ self = null`) while the antecedent carries `created(...) = TRUE` /
+  `wellFormed(heap)` facts. Reading that as "the branch assumes the fields are non-null, so this is
+  only a null-safety side condition" is a **diagnostic interpretation** (the GoalViewer heuristic
+  plus a normal-form argument), not a proof: the cited non-null hypotheses are not visibly in the
+  antecedent. The Lean file `verify/lean/QuickHeapResiduals.lean` proves a tautology under
+  *assumed* non-nullness and does not close the actual residual. These rows therefore remain
+  **open**; this note does not claim these goals are functional bugs. The other open rows
+  additionally leave `\sum`/array-content obligations. See [`verify/README.md`](verify/README.md)
+  for per-contract evidence; residual counts are sample/engine-dependent.
 * Every row leaves a proof file under `verify/proofs/` — the closed proof, or a partial proof for
   an open row (`--save-partial`). The directory is git-ignored; files can be re-checked with
   `key-cli replay`, but the gate never trusts a stored proof.

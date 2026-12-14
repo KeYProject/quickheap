@@ -227,8 +227,8 @@ int mid = lo + (hi - lo) / 2;
 ```
 
 which is discharged from the invariant and the loop guard `lo < hi` (using the `jdiv` range facts
-of the arithmetic lemma layer). Together they close the index-safety obligation; the only
-`classify` goals the gate still reports are the receiver/field null-dereference splits.
+of the arithmetic lemma layer). Together they close the index-safety obligation; the remaining
+`classify` goals have a null-disjunction shape (a diagnostic classification, not a discharge).
 
 ### 3.6 `appendToBucket(int b, int x)` (`L437–L465`)
 
@@ -349,17 +349,22 @@ Every loop has a `decreases` clause and an invariant that is strong enough to be
 The KeY gate (standard `Java Profile`, `verify/verify.sh`) reports **7 of 14** contracts closed:
 both constructors, `size`, `isEmpty`, `growPivotCapacity`, `growBucketCapacity`, and
 `randomIndex` (the last via a documented arithmetic lemma layer: range facts for `jmod`/`jdiv`
-and the unsigned shift, supplied as `userTaclets1` problem taclets — formalised in Lean in
-[`../verify/lean/QuickHeapResiduals.lean`](../verify/lean/QuickHeapResiduals.lean)).
+and a **use-specific** unsigned-shift instance, supplied as `userTaclets1` problem taclets). The
+general unsigned-shift rule as written lacks a shift-count guard and is unsound in general; see
+the trust-layer note in [`../verify/README.md`](../verify/README.md). The Lean model is in
+[`../verify/lean/QuickHeapResiduals.lean`](../verify/lean/QuickHeapResiduals.lean).
 
 The remaining obligations fall into two families (full breakdown, with line references, in
 [`../verify/README.md`](../verify/README.md)):
 
-1. **Null-dereference splits** — the residual is printed as a succedent disjunction
-   `select<int[]>(heap,self,#field)=null ∨ … ∨ self=null`. This is the **normal form** of the
-   branch hypotheses `field ≠ null ∧ … ∧ self ≠ null` (sequent identity `Γ ⊢ A ⟺ Γ, ¬A ⊢`): it
-   says the null case is excluded by the branch assumptions, **not** that nullness must be
-   proved. `classify` and `pop` reduce to only these.
+1. **Null-disjunction goals** — the residual is printed as a succedent disjunction
+   `select<int[]>(heap,self,#field)=null ∨ … ∨ self=null`, while the antecedent carries
+   `created(...) = TRUE` / `wellFormed(heap)` facts. Reading it as the normal form of the branch
+   hypotheses `field ≠ null ∧ … ∧ self ≠ null` (sequent identity `Γ ⊢ A ⟺ Γ, ¬A ⊢`) is a
+   **diagnostic interpretation** (GoalViewer heuristic / normal-form argument), not a proof: the
+   non-null hypotheses are not visibly in the antecedent, and the Lean file proves a tautology
+   under *assumed* non-nullness rather than the actual residual. `classify` and `pop` therefore
+   remain **open** on these goals; this does not establish that they are functional bugs.
 2. **`\sum` / array-content clauses** — chiefly `appendToBucket` (`ensures` L444, append
    content), `growBucketArray` (L475–L485, content preservation and layout), `partition`
    (L642–L649, split and multiset), and `drainBottom` (postcondition block L220–L241, including
@@ -367,5 +372,5 @@ The remaining obligations fall into two families (full breakdown, with line refe
    in the same family.
 
 On the standard profile there are **no JML well-definedness proof obligations** in this setup
-(the bundled prover jar contains no WD profile); the residual "null-case" goals are a
-symbolic-execution artifact, not a missing specification clause.
+(the bundled prover jar contains no WD profile). The null-disjunction goals are still open KeY
+goals; calling them a null-hygiene artifact is a diagnostic reading, not a discharge.
