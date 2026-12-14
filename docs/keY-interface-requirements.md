@@ -15,12 +15,21 @@ final spec, not the intermediate notes. **Caveat:** the §5.2 choice vocabulary 
 bundled 3.1.0-dev engine — see the "Adoption note" under §5.2 (settings are therefore carried in
 `verify/project.key`'s `\settings`, not on the command line).
 
+**Implementation note (2026-12-14).** The bundled `key-cli` matches this spec except for two
+spellings, corrected inline below: the proof-status marker is written as the KeY line comment
+`// KEY_PROOF_STATUS …` (§3), and listing is the `list` subcommand rather than a
+`--list-contracts` flag (§4.3). Where this document and the binary disagree, `key-cli --help`
+and `verify/README.md` describe the behavior actually used by the gate.
+
 ---
 
 ## 0. Conventions
 
-- All examples reference the real project contracts so an implementer can reproduce them:
-  `verify/quickheap.key`, `src/main/java/edu/kit/quickheap/QuickHeap.java`, `verify/tools/key-3.0.0/key-3.0.0-exe.jar`.
+- All examples reference the real project contracts so an implementer can reproduce them. The
+  file paths in the original draft (`verify/quickheap.key`, `verify/tools/key-3.0.0/key-3.0.0-exe.jar`)
+  are historical: the current gate uses `verify/project.key` and
+  `verify/tools/key-cli/key-cli.jar`, with the sources under
+  `src/main/java/edu/kit/quickheap/QuickHeap.java`.
 - `<MS>` is an integer ≥ 0 (0 = no timeout). `<IDX>` is a decimal integer. `<NAME>` is a contract name string (see §4).
 - "stdout" = fd 1, "stderr" = fd 2. Result records go to stdout unless stated otherwise.
 - All new flags are **additive**; the existing invocation form
@@ -90,16 +99,18 @@ Acceptance B2: for a known-open contract the JSON has `"status":"open"` and `"op
 
 - Default: a `.proof` file is written **only when** the contract's proof is closed (`status == "closed"`).
 - Explicit output location: `--proof <PATH>` (writes the proof there; overridden per contract by `--proof <PATH>` + `--proof-suffix`? — no: `--proof <PATH>` is for single-contract runs; multi-contract runs use `--proof-dir <DIR>` and name files `<contract-index>.proof`).
-- `--save-partial`: if given, an unclosed proof MAY be saved; **must** then contain the marker line as first line:
-  `KEY_PROOF_STATUS open <openGoals>`
-- A closed proof's file **must** start with the marker line:
-  `KEY_PROOF_STATUS closed 0`
+- `--save-partial`: if given, an unclosed proof MAY be saved; **must** then contain the marker line as first line.
+  The delivered form is the KeY line comment `// KEY_PROOF_STATUS open <openGoals>`.
+- A closed proof's file **must** start with the marker line. The delivered form is the KeY line
+  comment `// KEY_PROOF_STATUS closed 0`; the `// ` prefix keeps the marker a comment in the
+  `.proof` format.
 - No proof file may be written to a location the caller did not request via `--proof`/`--proof-dir` (this kills the current surprise `quickheap.auto.0.proof` behavior). In pure legacy mode (`--auto` without `--proof*`), no proof file is written at all unless a `\proof` block exists in the load file.
-- Marker parse rule for consumers: read first line; if it equals `KEY_PROOF_STATUS closed 0` ⇒ treat as closed, else not closed.
+- Marker parse rule for consumers: read first line; strip an optional leading `// ` comment
+  prefix; if the remainder equals `KEY_PROOF_STATUS closed 0` ⇒ treat as closed, else not closed.
 
 Acceptance C1 (open, default): known-open contract, no `--save-partial` ⇒ no new `.proof` file exists anywhere under the run directory (assert with `find . -newer <stamp>`), exit `1`.
-Acceptance C2 (open, with `--save-partial`): file starts with `KEY_PROOF_STATUS open ` followed by an integer ≥ 1.
-Acceptance C3 (closed): file starts exactly with `KEY_PROOF_STATUS closed 0`; `grep -c 'KEY_PROOF_STATUS closed 0' file` = 1.
+Acceptance C2 (open, with `--save-partial`): file starts with `// KEY_PROOF_STATUS open ` followed by an integer ≥ 1.
+Acceptance C3 (closed): file starts with `// KEY_PROOF_STATUS closed 0`; `grep -c 'KEY_PROOF_STATUS closed 0' file` = 1.
 
 ---
 
@@ -129,7 +140,9 @@ Canonical examples that MUST be selectable, verbatim:
 
 ### 4.3 Listing
 
-`--list-contracts` prints to stdout, one contract per line, exactly:
+The spec name for this operation was `--list-contracts`; the delivered `key-cli` implements it as
+the subcommand `list <problem.key>` (there is no `--list-contracts` flag in the binary). The
+subcommand prints to stdout, one contract per line, exactly:
 
 ```
 <IDX>\t<FQCC>::<METHOD>\t<NAME>
@@ -143,14 +156,14 @@ Canonical examples that MUST be selectable, verbatim:
 0	edu.kit.quickheap.QuickHeap::QuickHeap	edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::QuickHeap(long)].JML normal_behavior operation contract.0
 1	edu.kit.quickheap.QuickHeap::QuickHeap	edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::QuickHeap()].JML normal_behavior operation contract.0
 ```
-- `--list-contracts` exits `0`, prints no `KEY_RESULT` line, and must be stable across runs with identical inputs and settings (§6).
+- `list` exits `0`, prints no `KEY_RESULT` line, and must be stable across runs with identical inputs and settings (§6).
 
 ### 4.4 Errors
 
 - Unknown value for `--choose-contract`: stderr line `KEY_ERROR contract '<NAME>' not found` plus the full listing on stdout; exit `3`.
 - Ambiguous overloads: multiple entries with identical NAME → treat all of them as selected (multi-set semantics), index-qualified (`NAME.#<IDX>` also accepted as a selector).
 
-Acceptance D1: `--list-contracts` output has as many lines as `--auto` interactive shows `Contract N:` entries, and each line's `NAME` matches the contract-name smoke-test in §9.
+Acceptance D1: `list` output has as many lines as `--auto` interactive shows `Contract N:` entries, and each line's `NAME` matches the contract-name smoke-test in §9.
 Acceptance D2: selecting by `--choose-contract "<NAME>"` proves the same obligation as legacy `echo <IDX>` for the same `<NAME>` row.
 
 ---
@@ -206,7 +219,7 @@ JSON object; ONLY the named keys are meaningful; a value for any key is one of t
 - Settings must affect the run they are passed to, and **must not be persisted back** into `~/.key` (or `--config-dir`), except into files the caller explicitly requested.
 
 Acceptance E1: `--settings-file` with the §5.2 example that sets `intRules:intRules:javaSemantics` changes the strategy manifest (visible in proof header) compared to the default, for the identical contract.
-Acceptance E2: same `--settings-file` + same load file ⇒ `--list-contracts` output is byte-identical on two runs and on two machines.
+Acceptance E2: same `--settings-file` + same load file ⇒ `list` output is byte-identical on two runs and on two machines.
 Acceptance E3: `--strategy-option intRules=intRules:unchecked` on an overflow-sensitive contract changes the `openGoals` count (or closes it) compared to `intRules:check`; if not, print `KEY_WARN` (see §8) and still exit per §1.
 
 **Adoption note — bundled KeY 3.1.0-dev (2026-11-21).** key-cli accepts the §5.2 keys and values
@@ -249,7 +262,8 @@ GOAL <id> <position-path>
 - `--no-truncate-formulas` disables any long-formula truncation.
 
 Acceptance F1: two runs on the same open contract ⇒ identical `OPEN-GOAL-COUNT` and identical GOAL blocks.
-Acceptance F2: for the `size()` contract (currently open), each printed formula is non-empty and every `<position-path>` matches `^[1-9][0-9.]*$`.
+Acceptance F2: for a known-open contract (e.g. `classify(int)`; `size()` is closed in the current
+project), each printed formula is non-empty and every `<position-path>` matches `^[1-9][0-9.]*$`.
 
 ---
 
@@ -282,8 +296,10 @@ cmd         := "proceed"                          // one auto-strategy step
 - The marker rule of §3 determines "closed" if the proof has no internal status; if both exist they must agree.
 
 Acceptance G1: a genuinely closed proof (§9, trivial) → `REPLAY closed 0`, exit 0.
-Acceptance G2: putting an `KEY_PROOF_STATUS open 3` header on the same file → `REPLAY unclosed 3`, exit 1.
-Acceptance G3: a hand-script (≥2 distinct commands, incl. `apply`) on the known-open `size()` obligation reports `SCRIPT OK` for every command, then `openGoals` drops strictly between first and last `print-open-goals`.
+Acceptance G2: putting a `// KEY_PROOF_STATUS open 3` header on the same file → `REPLAY unclosed 3`, exit 1.
+Acceptance G3: a hand-script (≥2 distinct commands, incl. `apply`) on a known-open obligation
+(e.g. `classify(int)`) reports `SCRIPT OK` for every command, then `openGoals` drops strictly
+between first and last `print-open-goals`.
 
 ---
 
@@ -324,29 +340,35 @@ public class C {
 | 2 | `--choose-contract '<NAME two()>'` | 1 | `"status":"open"` and `"openGoals">0` |
 | 3 | `--auto --timeout=1` (same file) | 2 | `"status":"timed_out"` |
 | 4 | `--choose-contract 'NoSuch'` | 3 | stderr `KEY_ERROR contract 'NoSuch' not found` |
-| 5 | `--list-contracts` | 0 | ≥2 lines of form `<IDX>\t<clazz>::<m>\t<NAME>`, no `KEY_RESULT` line |
+| 5 | `list` | 0 | ≥2 lines of form `<IDX>\t<clazz>::<m>\t<NAME>`, no `KEY_RESULT` line |
 | 6 | `--settings-file s.json` citing unknown key `"foo": "x"` | 3 | stderr `KEY_ERROR settings:` |
 | 7 | `--print-open-goals 5` on #2 | 1 | `OPEN-GOAL-COUNT >= 1`, ≤5 `GOAL ` blocks |
 | 8 | `--replay` of the #1-produced proof | 0 | `REPLAY closed 0` |
 | 9 | `--replay` of a partial saved via `--save-partial` | 1 | `REPLAY unclosed <n>` |
 | 10 | bad construct suite (§8) | 3 | `KEY_ERROR ... construct '<snippet>'` |
 
-The project's real gate (`verify/verify.sh`) adopts the §2/§3 contract as follows:
+The project's real gate (`verify/verify.sh`) consumes §2/§3 through key-cli (it no longer uses the
+raw `--auto` stdin form):
 
 ```bash
-# prove one contract: honest outcome
-out=$(printf '%s\n' "$idx" | java -Xmx2g -jar "$KEY_JAR" --auto --timeout="$T" "$KEYFILE")
+# prove one contract by canonical name: honest outcome
+out=$(java -Xmx3g -jar "$CLI_JAR" prove \
+        --choose-contract "$NAME" --timeout "$T" \
+        --proof "$PROOF" --save-partial "$RUN_KEY")
 last=$(printf '%s' "$out" | grep -a '^KEY_RESULT ' | tail -n 1)
 status=$(printf '%s' "$last" | sed -n 's/.*"status":"\([^"]*\)".*/\1/p')
-closed_flag=$([ "$status" = closed ] && [ -s "${PROOF:-none}" ] && echo 1 || echo 0)
+closed_flag=$([ "$status" = closed ] && echo 1 || echo 0)
 ```
+
+The saved proof is an audit by-product, not the gate: `verify.sh` re-proves every contract fresh,
+so a stored `.proof` never decides the outcome.
 
 ---
 
 ## 10. Stability and documentation requirements
 
 - §1–§9 features are documented in the official KeY docs: exact flag names, exact JSON schema, exact exit-code table.
-- `--list-contracts` ordering: for identical input files, identical settings, identical binary ⇒ byte-identical output (test E2). Document at least 10 examples of JML/source changes that MAY reorder it and state that scripts must use §4.2 selection, never ordinals (§4.3 keeps ordinals only for legacy `--auto`).
+- `list` ordering: for identical input files, identical settings, identical binary ⇒ byte-identical output (test E2). Document at least 10 examples of JML/source changes that MAY reorder it and state that scripts must use §4.2 selection, never ordinals (§4.3 keeps ordinals only for legacy `--auto`).
 
 ## 11. Out of scope (unchanged)
 
