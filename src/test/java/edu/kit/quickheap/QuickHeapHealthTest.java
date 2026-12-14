@@ -1,11 +1,9 @@
 package edu.kit.quickheap;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -129,27 +127,32 @@ class QuickHeapHealthTest {
         assertFalse(h.isHealthy());
     }
 
-    /**
-     * Documents a production defect: the length check dereferences {@code bucketStart}
-     * before the null check, so a null {@code bucketStart} throws instead of returning
-     * false. The intended {@code bucketStart == null} branch is unreachable.
-     */
     @Test
-    void nullStartThrowsInsteadOfReportingUnhealthy() {
+    void nullStartIsUnhealthy() {
         QuickHeap h = new QuickHeap();
         h.bucketStart = null;
-        assertThrows(NullPointerException.class, h::isHealthy);
+        assertFalse(h.isHealthy());
     }
 
-    /**
-     * Same defect as {@link #nullStartThrowsInsteadOfReportingUnhealthy()}: the length
-     * check dereferences {@code bucketCap} first, making the null check unreachable.
-     */
     @Test
-    void nullCapThrowsInsteadOfReportingUnhealthy() {
+    void nullCapIsUnhealthy() {
         QuickHeap h = new QuickHeap();
         h.bucketCap = null;
-        assertThrows(NullPointerException.class, h::isHealthy);
+        assertFalse(h.isHealthy());
+    }
+
+    @Test
+    void nullLensIsUnhealthy() {
+        QuickHeap h = new QuickHeap();
+        h.lens = null;
+        assertFalse(h.isHealthy());
+    }
+
+    @Test
+    void nullPivotsIsUnhealthy() {
+        QuickHeap h = new QuickHeap();
+        h.pivots = null;
+        assertFalse(h.isHealthy());
     }
 
     @Test
@@ -253,22 +256,28 @@ class QuickHeapHealthTest {
         assertFalse(h.isHealthy());
     }
 
-    /**
-     * Known production bug: the JML invariant says
-     * {@code (0 < size_ ==> 1 <= lens[nb - 1])}, but {@code isHealthy()} only checks
-     * non-bottom buckets ({@code b + 1 < nb}). A heap whose bottom bucket is empty while
-     * other buckets hold elements is therefore reported healthy.
-     *
-     * <p>Expected behaviour (recorded here, disabled so the suite stays green until the
-     * production class is fixed): {@code isHealthy()} should return false.
-     */
-    @Disabled("Production bug: isHealthy omits the bottom-bucket liveness check (QuickHeap.java:396-403)")
     @Test
-    void emptyBottomBucketWithNonEmptyHeapShouldBeUnhealthy() {
+    void emptyBottomBucketWithNonEmptyHeapIsUnhealthy() {
         QuickHeap h = QuickHeapTestSupport.heap(
                 new int[] { 10 },
                 new int[] { 10 },
                 new int[] { });
+        assertFalse(h.isHealthy());
+    }
+
+    @Test
+    void emptyHeapWithNonZeroBottomLengthIsUnhealthy() {
+        QuickHeap h = QuickHeapTestSupport.heap(new int[0], new int[] { 5 });
+        h.size_ = 0;
+        assertFalse(h.isHealthy());
+    }
+
+    @Test
+    void negativeBucketCountIsUnhealthyWithoutIndexing() {
+        QuickHeap h = new QuickHeap();
+        h.nb = -1;
+        h.np = -2;
+        h.size_ = 0;
         assertFalse(h.isHealthy());
     }
 }
