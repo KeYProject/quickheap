@@ -1,10 +1,21 @@
 # KeY-Verified QuickHeap Implementation Plan
 
+> **Execution status (2026-12-14): partially executed; not a status report.** The authoritative
+> verification status is
+> [`README.md` → Verification status](../../../README.md#verification-status-authoritative-2026-12-14).
+> Tasks 1–4 are done. Tasks 5–7 wrote the specs and helpers, but after the 2026-11-12 soundness
+> incident only 7/14 contracts are closed: `partition` and `push` are open, and the helper chain is
+> only partially closed. Tasks 8–9 exist as contracts (`pop` + `drainBottom`) but both proofs are
+> open, and `pop` still only ensures the size decrease. Task 10 (`IntHeap`, `Bench`, `results/`,
+> `verifyKey`) was not implemented and is out of scope for the current state. Historical text below
+> also refers to `verify/quickheap.key` (now a legacy stub) and to a "committed proofs" workflow
+> that the current gate does not use.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A Java QuickHeap (scalar SimdQuickHeap from arXiv:2604.25681) with full functional correctness verified by KeY, an extensive JUnit test suite, and paper-style benchmarks.
+**Goal (original; not achieved):** A Java QuickHeap (scalar SimdQuickHeap from arXiv:2604.25681) with full functional correctness verified by KeY, an extensive JUnit test suite, and paper-style benchmarks. Current state: tests exist; verification is partial (7/14); benchmarks were not built.
 
-**Architecture:** One verified class `edu.kit.quickheap.QuickHeap` over plain arrays + counters (pivots + per-bucket buffers), a seeded xorshift RNG whose pivot-index contract is the only non-deterministic point (KeY proves `pop` for *any* pivot index). JML\* specs with comprehension-based multiset counts; per-theorem KeY proofs committed and replayed headlessly via a `.key` load file and a CI/proof script; Gradle build with JUnit 5 tests and a `verifyKey` task.
+**Architecture:** One class `edu.kit.quickheap.QuickHeap` over plain arrays + counters (pivots + per-bucket buffers), a seeded **LCG** RNG whose pivot-index contract is the only non-deterministic point (the intended result is that `pop` is proved for *any* pivot index). JML\* specs with comprehension-based multiset counts; the current gate re-proves each theorem fresh with `key-cli` via `verify/verify.sh` and saves `.proof` files only as git-ignored audit artifacts; Gradle build with JUnit 5 tests. The planned `verifyKey` task was never implemented.
 
 **Tech Stack:** Java 11 source level (KeY-parsed; Gradle toolchain JDK 21), JML\* / KeY (pinned release, chosen in Task 2), Gradle Kotlin DSL + wrapper, JUnit 5, JShell-free plain arrays.
 
@@ -12,20 +23,29 @@
 
 ## Execution status
 
-| Task | Status | Commit range | Theorems closed |
-|---|---|---|---|
-| 1 | ✅ done | `3e24376..7a585eb` | — |
-| 2 | ✅ done | `7a585eb..8061fc6` | workflow proven |
-| 3 | ✅ done | `8061fc6..0dddf94` | — |
-| 4 | ✅ done | `0dddf94..76ec6ed` | — |
-| 5 | ✅ done | `76ec6ed..1ca8c63` | T1 (randomIndex), T5 (ctors), T6 (size/isEmpty) |
-| 6 | ✅ done | `1ca8c63..394c59e` | T2 (partition) |
-| 7 | ✅ done | `394c59e..12e9375` | T3 (push) + helper chain (classify, appendToBucket, grow*) |
-| 8 | 🔜 next | — | T4a (pop structure) |
-| 9 | ⏳ pending | — | T4b (pop correctness) |
-| 10 | ⏳ pending | — | — |
+| Task | Status (2026-12-14) | Current evidence |
+|---|---|---|
+| 1 | ✅ done | Gradle build + wrapper; tests run |
+| 2 | ✅ done | headless KeY spike; driver later replaced by key-cli (see `verify/README.md`) |
+| 3 | ✅ done | `QuickHeap.java` + unit/structure tests |
+| 4 | ✅ done | differential/determinism/stress tests (22 JUnit tests total) |
+| 5 | ✅ done; closed | both constructors, `size`, `isEmpty`, and `randomIndex` are 5 of the 7 closed contracts |
+| 6 | ⚠️ contract implemented; **proof open** | `partition` contract exists; `KEY_RESULT` reports open |
+| 7 | ⚠️ contracts implemented; **partially closed** | `growPivotCapacity`/`growBucketCapacity` closed; `push`, `classify`, `appendToBucket`, `growBucketArray` open |
+| 8 | ⚠️ contract implemented; **proof open** | `pop()` + `drainBottom()` contracts exist; `pop` only ensures `size_ == \old(size_) - 1` |
+| 9 | ⛔ not achieved | no minimum/removal/multiset ensures for `pop`; no closed proof |
+| 10 | ⛔ not implemented / out of scope | no `IntHeap`, `Bench`, `results/`, or `verifyKey` |
 
-Ship-it gate each task: `./gradlew test --rerun` green **and** `bash verify/verify.sh` → `ALL PROOFS CLOSED`. Tasks 8–10 briefs below carry pre-flight notes learned in Tasks 5–7 (JML/KeY ground truth); read them before starting.
+The per-step checkboxes below are the original plan and are kept for history. Where a step's
+acceptance criterion was "proof closed", a checked box records what the executor believed at the
+time; it is **not** a statement that the contract is closed under the current honest gate. In
+particular, the 2026-11-12 soundness incident invalidated the earlier partition/push "closed"
+results (see `verify/README.md`).
+
+Ship-it gate each task was: `./gradlew test --rerun` green **and** `bash verify/verify.sh` →
+`ALL PROOFS CLOSED`. That gate **currently fails by design**: 7/14 contracts are closed, so the
+ship criterion is unmet. Tasks 8–10 briefs below carry pre-flight notes learned in Tasks 5–7
+(JML/KeY ground truth); read them before starting.
 
 ## Global Constraints
 
@@ -33,7 +53,7 @@ Ship-it gate each task: `./gradlew test --rerun` green **and** `bash verify/veri
 - Verified classes contain **no generics, no lambdas, no enums, no library collections, no `System.arraycopy`, no `java.util.Random`** — only arrays, `int`, `long`, `if`/`while`/`for`, plain calls.
 - `QuickHeap` element type is primitive `int`; duplicates are legal and expected.
 - Java 11 `--release` for `src/main`; JUnit 5 (jupiter) wired via `useJUnitPlatform()`; toolchain 21.
-- KeY version is *pinned and recorded in `verify/README.md`* once Task 2 picks it; proofs are committed (`.proof` + optional `.script`); `verify.sh` / `verifyKey` must fail (non-zero) if any theorem does not close.
+- KeY version is *pinned and recorded in `verify/README.md`*; the current gate re-proves fresh with `key-cli` and saves `.proof` files as **git-ignored** audit artifacts (they are not committed). `bash verify/verify.sh` must fail (non-zero) if any theorem does not close; the planned `verifyKey` Gradle task does not exist.
 - Commit after every task.
 - Pivot ordering invariant is **non-increasing** (`pivots[i] >= pivots[i+1]`), never strict, because duplicate keys make equal adjacent pivots possible.
 
@@ -126,6 +146,12 @@ git commit -m "chore: KeY spike — pinned <version>, headless load-file workflo
 \chooseContract
 ```
 (`\settings` blocks are rejected by the parser; proof settings default to the shipped choices incl. `intRules:arithmeticSemanticsIgnoringOF`.) KeY has **no name-based obligation selection**: `\proofObligation "<name>"` requires a serialized PO *file*, so selection is positional — `echo <idx> | java -jar key.jar --auto --timeout=<ms> verify/quickheap.key` proves the contract at ordinal `<idx>` of the "Available Contracts" listing and writes `verify/quickheap.auto.0.proof` iff closed (exit 0; an unprovable goal exits 1 and writes nothing — verified empirically with a false contract). The listing order is hash-based and **reshuffles when JML changes** (adding `partition` reordered the others), though stable per source-state. `verify.sh` therefore re-checks each run that `idx -> Method:` matches `verify/contracts.list`, and aborts the theorem if drifted. Freshly re-prove every theorem per run — replay of committed `.proof` files is *not* the gate.
+
+> **Superseded 2026-11-21.** The workflow above (KeY 3.0.0 via `verify/quickheap.key`, positional
+> stdin selection) is historical. The gate now uses `verify/tools/key-cli/key-cli.jar` (KeY
+> 3.1.0-dev), `verify/project.key`, selection by canonical contract name from
+> `verify/contracts.list`, and `bash verify/verify.sh`. `verify/quickheap.key` is a legacy stub and
+> `verify/Makefile` now just wraps `verify.sh`; see `verify/README.md` and `README.md`.
 
 ---
 
@@ -426,6 +452,11 @@ git commit -m "verify: push contract incl. multiset shift (T3) closed"
 
 ### Task 8: JML contract + proof for `pop` — part I: termination, size, invariant (theorem T4a)
 
+> **Status (2026-12-14): contract implemented, proof open.** `pop()` and its `drainBottom()`
+> helper exist with contracts and are in `verify/contracts.list`; both report open under
+> `KEY_RESULT`. `pop()`'s only ensures is `size_ == \old(size_) - 1`. The steps below are the
+> original unchecked proof checklist; the contract/factoring work was done, the proof was not.
+
 **Files:**
 - Modify: `src/main/java/edu/kit/quickheap/QuickHeap.java`
 - Create: `verify/proofs/pop-structure.proof` (+ script); update `verify/quickheap.key`
@@ -469,6 +500,10 @@ git commit -m "verify: pop structural contract — termination, size, invariant 
 ---
 
 ### Task 9: JML contract + proof for `pop` — part II: result correctness (theorem T4b)
+
+> **Status (2026-12-14): not implemented.** The full `pop` contract below (global minimum,
+> presence, multiset shift) is not in the source; `pop()` only ensures `size_ == \old(size_) - 1`,
+> and that proof is open. Treat the clauses below as the remaining specification work.
 
 **Files:**
 - Modify: `src/main/java/edu/kit/quickheap/QuickHeap.java`
@@ -518,6 +553,12 @@ git commit -m "verify: pop full functional correctness — global min, removal, 
 
 ### Task 10: Reference heap, benchmarks, docs, verification wiring
 
+> **Status (2026-12-14): not implemented / out of scope.** None of the artifacts below exist:
+> `src/main/java/edu/kit/quickheap/IntHeap.java`, `.../bench/Bench.java`, `results/`, or a
+> `verifyKey` Gradle task. `build.gradle.kts` has only the `java` plugin and tests; verification is
+> run directly via `bash verify/verify.sh`. The steps below are a historical proposal, not a
+> current work item.
+
 **Files:**
 - Create: `src/main/java/edu/kit/quickheap/IntHeap.java` (array binary min-heap reference), `src/main/java/edu/kit/quickheap/bench/Bench.java`
 - Modify: `build.gradle.kts` (add `verifyKey` task + `application`/exec support), `README.md`, `verify/README.md`
@@ -537,7 +578,7 @@ Run the three paper-style workloads from spec §10 (HeapSort `push^n;pop^n`, Mon
 
 - [ ] **Step 3: `verifyKey` Gradle task + docs**
 
-`build.gradle.kts`: `tasks.register("verifyKey") { dependsOn("classes"); doLast { exec ./verify/verify.sh } }`. Write the top-level `README.md`: what the structure is, how to build/test (`./gradlew test`), how to re-verify (`./gradlew verifyKey`), the theorem table (T1–T6, each closed), benchmark summary pointer, and a short "why the empty-B′ deviation is sound" note. Complete `verify/README.md` (pinned KeY version, CLI reference, how proofs were produced/replayed). Save `results/benchmark-summary.md`.
+`build.gradle.kts`: `tasks.register("verifyKey") { dependsOn("classes"); doLast { exec ./verify/verify.sh } }`. Write the top-level `README.md`: what the structure is, how to build/test (`./gradlew test`), how to re-verify (`./gradlew verifyKey`), the theorem table (intended T1–T6 closed; actual status is 7/14, see the authoritative table in `README.md`), benchmark summary pointer, and a short "why the empty-B′ deviation is sound" note. Complete `verify/README.md` (pinned KeY version, CLI reference, how proofs were produced/replayed). Save `results/benchmark-summary.md`.
 
 - [ ] **Step 4: Full clean run**
 

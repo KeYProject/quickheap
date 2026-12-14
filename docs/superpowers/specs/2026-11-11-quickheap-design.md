@@ -3,6 +3,14 @@
 **Date:** 2026-11-11
 **Status:** Approved (user sign-off on variant, key type, pivot randomness, KeY scope, empty-B′ termination change, no `peek()`, Gradle build, KeY run by agent)
 
+**Implementation status (2026-12-14):** this is the approved design, not a status report. The
+implementation is a single class with a seeded **LCG** (there is no separate `XorShift64.java`),
+verification is **partial (7/14 closed; no element-moving contract closed)** — see
+[`README.md` → Verification status](../../README.md#verification-status-authoritative-2026-12-14)
+— and the planned `IntHeap`/`Bench`/`results/`/`verifyKey` artifacts were not built. The pipeline
+in §8 as built is `verify/verify.sh` + `verify/project.key`; `verify/quickheap.key` is a legacy
+stub.
+
 ## 1. Goal
 
 Implement a **verifiable QuickHeap** in Java. Success criteria, in priority order:
@@ -32,7 +40,7 @@ and one *buffer per bucket*; `push` = binary-search first pivot ≤ x then appen
 |---|---|---|
 | Variant | Scalar SimdQuickHeap | Simple structure; simplest invariants to machine-verify; fast |
 | Element type | Primitive `int` keys | KeY JML generics support is experimental; ints keep proofs tractable |
-| Pivot selection | Random (own xorshift64 RNG), **verified abstractly** via range contract | "KeY can deal with non-determinism": correctness is pivot-agnostic |
+| Pivot selection | Random (own LCG, `randomIndex` in `QuickHeap`), **verified abstractly** via range contract | "KeY can deal with non-determinism": correctness is pivot-agnostic |
 | KeY scope | Full functional correctness | pop returns a *global minimum*, multiset shifts by exactly ±1, invariants preserved, termination |
 | Build tool | **Gradle** (Kotlin DSL, wrapper committed) | User preference |
 | KeY execution | Agent downloads pinned KeY release, proves headless, commits proofs | User preference |
@@ -194,7 +202,7 @@ Pure, trivially specified.
 
 | # | Theorem | Kind |
 |---|---|---|
-| T1 | `XorShift64` / `pivotIndex(len)` returns index in `[0, len)` | method contract |
+| T1 | `QuickHeap.randomIndex(len)` returns index in `[0, len)` | method contract |
 | T2 | `partition` contract incl. multiset(cp ⊕ kept) = multiset(original) and `m==0 ⇒ pivot is min` | method contract |
 | T3 | `push` preserves invariant, `size_` exact, `count(v)` shifts by `+(v==x)` | method contract |
 | T4 | `pop` terminates, preserves invariant, `size_` exact, result present in pre-state, result is global minimum, `count(v)` shifts by `-(v==\result)` | method contract |
@@ -219,16 +227,15 @@ The "result is a global minimum" argument in T4 has two cases:
 
 - **KeY**: pinned official release from `github.com/KeYProject/key` (exact version chosen
   at setup, recorded in `verify/README.md`); Java 17+ runtime (we have 21).
-- Layout: `verify/quickheap.key` (KeY load file: classpath incl. compiled classes),
-  `verify/scripts/*.script`, `verify/proofs/*.proof`.
-- Runner: `verify.sh` + a Gradle task `verifyKey` that:
-  1. ensures KeY binary present (downloads pinned build into `verify/tools/` if absent);
-  2. compiles verified sources;
-  3. runs the prover headless per theorem with proof scripts and a per-proof budget
-     (time/node limit);
-  4. exits non-zero if any proof does not close; prints a theorem table.
-- Proofs are iterative: initial auto-search, then interactive strengthening of specs,
-  loop invariants, proof scripts; final closed proofs committed for replay.
+- As-built layout: `verify/project.key` (canonical KeY `\settings` + `\javaSource`),
+  `verify/contracts.list` (canonical contract name → theorem id), `verify/verify.sh`,
+  `verify/tools/key-cli/key-cli.jar` (committed), and git-ignored `verify/proofs/*.proof`
+  audit files. `verify/quickheap.key` is a legacy Task 2 stub, not part of the gate.
+- Runner: `bash verify/verify.sh` (optionally via `make -C verify check`) proves every theorem
+  fresh by canonical contract name, writes a proof per row, and exits non-zero unless every
+  `KEY_RESULT` status is `closed`. The planned Gradle `verifyKey` task was **not** implemented.
+- Proofs are re-proved from scratch by the gate; saved `.proof` files are a replay/audit
+  by-product, not the trust source, and are not committed.
 
 ## 9. Testing (JUnit 5)
 
@@ -241,7 +248,7 @@ The "result is a global minimum" argument in T4 has two cases:
   to ~10⁵ ops, including duplicates.
 - **Structural**: after every mutation, `isHealthy()` (chain invariant, pivot ordering,
   size consistency) holds — mirrors the KeY invariant.
-- **Determinism**: same seed ⇒ same pop sequence (xorshift seeded RNG).
+- **Determinism**: same seed ⇒ same pop sequence (LCG-seeded RNG).
 
 ## 10. Benchmarks (paper-style workloads, informational)
 
@@ -258,12 +265,13 @@ The "result is a global minimum" argument in T4 has two cases:
 quickheap-java/
   settings.gradle.kts, build.gradle.kts, gradle/wrapper/, gradlew
   src/main/java/edu/kit/quickheap/QuickHeap.java         (verified core, JML)
-  src/main/java/edu/kit/quickheap/XorShift64.java        (seeded RNG, JML)
-  src/main/java/edu/kit/quickheap/IntHeap.java           (binary heap reference for bench)
-  src/main/java/edu/kit/quickheap/bench/Bench.java       (workload harness)
+  src/main/java/edu/kit/quickheap/XorShift64.java        (planned only; RNG is in QuickHeap)
+  src/main/java/edu/kit/quickheap/IntHeap.java           (planned only; not implemented)
+  src/main/java/edu/kit/quickheap/bench/Bench.java       (planned only; not implemented)
   src/test/java/edu/kit/quickheap/QuickHeapTest.java     (unit + structural)
   src/test/java/edu/kit/quickheap/QuickHeapDifferentialTest.java (vs PriorityQueue)
-  verify/       (quickheap.key, scripts/, proofs/, verify.sh, README.md)
+  verify/       (project.key, contracts.list, verify.sh, Makefile, tools/key-cli/,
+                 proofs/ [git-ignored]; quickheap.key is a legacy stub)
   docs/superpowers/specs/2026-11-11-quickheap-design.md
   references/   (papers)
   .gitignore
