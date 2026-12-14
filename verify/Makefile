@@ -1,16 +1,19 @@
-CITOOL_JAR=tools/key-citool-1.7.0/key-citool-1.7.0-all.jar
-ENTRY=io.github.wadoon.keycitool.CheckerKt
+# Thin wrapper around the real KeY gate. The gate is verify/verify.sh; this
+# Makefile only makes it convenient from any working directory.
+#
+#   make check   prove every contract in verify/contracts.list (honest gate)
+#   make test    run the JUnit suite
+#
+# The old citool-based `run`/`list` targets are gone: key-citool is not present
+# in this repository. Use key-cli directly for listing (see verify/README.md).
 
-.PHONY: run check list
+VERIFY_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
+ROOT := $(VERIFY_DIR)..
 
-run: check-tools
-	cd .. && java -Xmx3g -cp $(CITOOL_JAR) $(ENTRY) --dry-run src/main/java
+.PHONY: check test
 
-check: check-tools
-	bash verify.sh
+check:
+	cd "$(ROOT)" && bash verify/verify.sh
 
-list: check-tools
-	cd .. && java -Xmx3g -cp $(CITOOL_JAR) $(ENTRY) --dry-run src/main/java
-
-check-tools:
-	@test -f $(CITOOL_JAR) || (echo "ci-tool jar missing: $(CITOOL_JAR). See verify/README.md."; exit 1)
+test:
+	cd "$(ROOT)" && ./gradlew test

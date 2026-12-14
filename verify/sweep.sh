@@ -1,16 +1,27 @@
 #!/usr/bin/env bash
-# Settings-profile sweep for the KeY gate (verify/goalviewer).
+# LEGACY / HISTORICAL — not part of the verification gate.
 #
-# Tries a list of `\settings { <Choice ...> }` profiles against one theorem
-# (default: growBucketArray — a plain copy loop, so its open-goal count is a
-# clean proxy for how hard the class invariant makes every other contract) and
-# prints closed/open-goal counts, so the strongest profile can be baked into
-# verify/project.key and verify/verify.sh.
+# This script records the 2026-11-14 settings-profile sweep. It requires the
+# retired key-citool 1.7.0 driver (KeY 3.0.0-rc):
 #
-# Usage: bash verify/sweep.sh [contractFilter] [maxSteps]
+#   verify/tools/key-citool-1.7.0/key-citool-1.7.0-all.jar
+#   (github.com/wadoon/key-citool; NOT in this repository)
+#
+# The sweep's conclusion was baked into verify/project.key, and the current gate
+# uses verify/tools/key-cli/key-cli.jar via `bash verify/verify.sh`. This file is
+# retained only as a historical record; it exits immediately if the citool jar
+# is absent (the normal case).
+#
+# Usage (only with the citool jar restored): bash verify/sweep.sh [contractFilter] [maxSteps]
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-CP="$ROOT/verify/tools/key-citool-1.7.0/key-citool-1.7.0-all.jar:$ROOT/verify/goalviewer"
+CITOOL_JAR="$ROOT/verify/tools/key-citool-1.7.0/key-citool-1.7.0-all.jar"
+if [ ! -f "$CITOOL_JAR" ]; then
+  echo "legacy: $CITOOL_JAR is not present; this sweep is historical only." >&2
+  echo "The current gate is: bash verify/verify.sh" >&2
+  exit 2
+fi
+CP="$CITOOL_JAR:$ROOT/verify/goalviewer"
 FILTER="${1:-growBucketArray}"
 STEPS="${2:-100000}"
 SRC="$ROOT/src/main/java"
