@@ -6,6 +6,13 @@ started, and the verification branch has no commits. The honest gate remains **7
 **Design:** [`2026-12-14-static-core-verification-design.md`](2026-12-14-static-core-verification-design.md)
 **Plan:** [`../plans/2026-12-14-static-core-verification.md`](../plans/2026-12-14-static-core-verification.md)
 
+**Normal-form correction (2026-12-14).** The `==> field = null` / six-field disjunctions are
+the **normal form of the assumed branch hypothesis** `field != null`; they are not functional
+proof obligations. The static-core no-go therefore rests on the `\sum`/snapshot and arithmetic
+criteria, **not** on the null parameter disjunctions. The `classify`/`pop` residuals are
+normal-form side conditions; the mutator residuals additionally carry the real `bsum`/content
+obligations.
+
 This file archives the throwaway spike's result. The spike source, load file, and logs were
 throwaway evidence under `/home/local/weigl/oc-trees/quickheap-spike`; nothing from it is merged.
 
