@@ -1,5 +1,20 @@
 # verify/ — KeY verification pipeline (key-cli, bundles KeY 3.1.0-dev)
 
+## Status of record (2026-12-14)
+
+The authoritative contract table is
+[`README.md` → Verification status](../README.md#verification-status-authoritative-2026-12-14):
+**7 of 14 contracts closed**. This file is the supporting evidence: CLI reference, settings
+findings, per-contract residual analysis, and recorded KeY limitations. It deliberately does not
+keep a second status table.
+
+**Counts and timings below are samples, not status.** Residual goal counts depend on the KeY
+build, the `\settings` profile, `KEY_MAX_STEPS`, and `KEY_GUARD_S`; the same contract has been
+observed at different counts in different runs (for example `classify` at 4 and 32,
+`appendToBucket` at 75/120/173/237, `partition` at 176/189/567, `growBucketArray` at 4 and 20).
+These samples are diagnostics only. The gate is the `KEY_RESULT` line and exit status of
+`bash verify/verify.sh`; nothing else marks a contract closed.
+
 ## Pinned tool (2026-11-21)
 
 | Role | Artifact |
@@ -9,10 +24,39 @@
 | Gate | `KEY_RESULT` `status: "closed"` ⇔ KeY `Proof.closed()`; exit 0 closed / 1 open / 2 timed_out / 3 error |
 | Requires | JDK 17+ |
 
-The previous driver (`verify/tools/key-citool-1.7.0/key-citool-1.7.0-all.jar`, KeY 3.0.0-rc,
-github.com/wadoon/key-citool) is kept only as a cross-check artifact and is **not** used for the
-gate. Proofs saved by key-cli (`verify/proofs/<theorem>.proof`: closed proofs, and partial proofs
-for open contracts via `--save-partial`) can be re-checked with `key-cli replay`.
+### Provenance and trust (key-cli)
+
+The gate depends on a single opaque binary. Its provenance is recorded here so a replacement is
+detectable:
+
+| Property | Value |
+|---|---|
+| Path | `verify/tools/key-cli/key-cli.jar` |
+| Size | 15,752,341 bytes |
+| SHA-256 | `730da0af7b6705b3a84b8fd9c0ce1d8e8f53f92b343008fe75ffce6bae7df0b6` |
+| `Main-Class` | `org.key_project.key.cli.Main` |
+| Bundled engine | KeY 3.1.0-dev |
+| Source / build | **Not in this repository** |
+
+Check the committed blob with:
+
+```bash
+sha256sum verify/tools/key-cli/key-cli.jar
+# 730da0af7b6705b3a84b8fd9c0ce1d8e8f53f92b343008fe75ffce6bae7df0b6  verify/tools/key-cli/key-cli.jar
+```
+
+Because the source and build are absent, the binary cannot be audited from this checkout: every
+verification result is only as trustworthy as this jar. If it is rebuilt or replaced, update the
+size/hash above and re-run the gate. Do not treat the hash as a signature — it detects accidental
+drift, not a malicious replacement.
+
+**Historical driver.** The earlier key-citool driver
+(`verify/tools/key-citool-1.7.0/key-citool-1.7.0-all.jar`, KeY 3.0.0-rc,
+github.com/wadoon/key-citool) is **not present in this repository** and `verify/tools/` contains
+only `key-cli/`. It was retired on 2026-11-21; statements below that cite citool-era runs are
+historical evidence, not the current toolchain. Proofs saved by key-cli
+(`verify/proofs/<theorem>.proof`: closed proofs, and partial proofs for open contracts via
+`--save-partial`) can be re-checked with `key-cli replay`.
 
 ## Why the gate must be `Proof.closed()` (soundness incident, 2026-11-12)
 
@@ -67,12 +111,13 @@ the standing run parameters:
   closed contract, and a partial proof (header `// KEY_PROOF_STATUS open <n>`, via `--save-partial`)
   for an open one. Stale files are removed before each run; the directory is git-ignored.
 
-## Settings are the main lever (verified 2026-11-14)
+## Settings are the main lever (verified 2026-11-14; counts are samples)
 
 key-cli takes settings **only from the load file** (`\settings`) plus its explicit
 `--strategy-option`/`--settings-file` overrides. `verify/project.key` carries the full
 canonical `\settings { ... }` block (mirroring a proof header KeY itself emits, including the
-`"Strategy"` options). Impact on `growBucketArray` (a plain copy loop — a clean proxy):
+`"Strategy"` options). Impact on `growBucketArray` (a plain copy loop — a clean proxy; the
+open-goal counts are one sample each, useful only for comparison):
 
 | load file | open goals |
 |---|---|
@@ -136,7 +181,8 @@ inconsistent, which closes the branch (`closeFalse`) regardless of the leftover 
 self = null` is the **normal form** of the branch that assumes `f ≠ null ∧ … ∧ self ≠ null`
 (sequent identity `Γ ⊢ A ⟺ Γ, ¬A ⊢`); the notation says "the null case is excluded by the branch
 hypotheses", not "nullness must be proved". Closed contracts reach `closeFalse` because their
-branch contexts become inconsistent; `classify`'s last 4 residuals are this null-case form, so
+branch contexts become inconsistent; `classify`'s last residuals (4 in this sample, 32 in
+another) are this null-case form, so
 they are recorded as null-safety side conditions rather than unproven functional clauses. (An
 earlier experiment that added the class invariant's non-null conjuncts as non-null rewrite rules
 was removed: it does not address the normal-form reading and only added rule-application bloat.)
@@ -149,13 +195,13 @@ the bundled `key-cli.jar` does not even contain the `WdProfile`/`WellDefinedness
 earlier "WD/null-case" label was our `GoalViewer`'s own heuristic (it tags any succedent containing
 "null"). Excluding those null-dereference splits, the unproven **functional** clauses are:
 
-| contract | residual goals | non-null (functional) | unproven functional clause(s) (measured origins) |
+| contract | residual goals (one sample) | non-null (functional) | unproven functional clause(s) (measured origins) |
 |---|---|---|---|
-| `classify` | 4 | 0 | **none** — all 4 are the `self`/five-field null-deref split; `ensures` 412–414 appear only as context |
+| `classify` | 4 (this sample; 32 in another) | 0 | **none** — all are the `self`/five-field null-deref split; `ensures` 412–414 appear only as context |
 | `pop` | 2 (≤120 k steps) | 0 | **none** — both are the null-deref split; only `requires` 174/197 appear |
-| `appendToBucket` | 120 | 115 | `ensures` **line 444** (append-content: `bucketData[bucketStart[b]+old(lens[b])] == x`), with 442/443/445/447/449 in play; invariant line 56 in the background |
+| `appendToBucket` | 120 (this sample; 75–237 in others) | 115 | `ensures` **line 444** (append-content: `bucketData[bucketStart[b]+old(lens[b])] == x`), with 442/443/445/447/449 in play; invariant line 56 in the background |
 | `growBucketArray` | 20 | 15 | `ensures` **lines 475, 477, 479, 480, 483, 485** (capacity, other-cap, lens unchanged, bounds, separation, content preservation); loop invariants 493/504/516 |
-| `partition` | 176 | 171 | `ensures` **642, 643, 644, 645, 649** (bounds, split order, multiset, pivot-min case); loop invariants 656/668 |
+| `partition` | 176 (this sample; 189–567 in others) | 171 | `ensures` **642, 643, 644, 645, 649** (bounds, split order, multiset, pivot-min case); loop invariants 656/668 |
 | `drainBottom` | 388 | 383 | postcondition block `ensures` **220–241** (incl. `size_ = Σ lens`, element/pivot chain); `requires` 197 |
 | `push` | not sampled (GoalViewer timeout) | — | `ensures` 154–163 (size + multiset preservation) — spec-inferred |
 
@@ -182,7 +228,12 @@ few-goal residual:
   arithmetic lemma layer, proved over `ℕ` (faithful because the KeY lemmas are guarded by
   `x ≥ 0 ∧ m ≥ 1`).
 
-## Theorem table (honest status, `verify/project.key` settings, 2026-11-21)
+## Theorem table
+
+The status of record is the table in
+[`README.md` → Verification status](../README.md#verification-status-authoritative-2026-12-14):
+7/14 closed. It is not duplicated here because duplicated tables drift. The subsections below
+record the experiments that led to that status; the goal counts are samples.
 
 ### Attempted and rejected: `bsum` (`\sum`) lemma layer (2026-11-21)
 
@@ -226,29 +277,12 @@ Two 2026-11-15 changes moved the closers:
   *every* contract (even `size`/`isEmpty`). With the memory-safety/bookkeeping invariant only,
   `size`/`isEmpty`/`growPivotCapacity`/`growBucketCapacity` close again.
 
-| # | Theorem | Contract | Status |
-|---|---------|----------|--------|
-| T5 | ctor seeded | `QuickHeap::QuickHeap(long)` | ✅ closed (9 s) |
-| T5 | ctor default | `QuickHeap::QuickHeap()` | ✅ closed (8 s) |
-| T6 | `size()` | `QuickHeap::size` | ✅ closed (1 s) |
-| T6 | `isEmpty()` | `QuickHeap::isEmpty` | ✅ closed (1 s) |
-| H3 | `growPivotCapacity()` | `QuickHeap::growPivotCapacity` | ✅ closed (6 s) |
-| H3 | `growBucketCapacity()` | `QuickHeap::growBucketCapacity()` | ✅ closed (16 s) |
-| T1 | `randomIndex(int)` | `QuickHeap::randomIndex(int)` | ✅ closed (3 s) — arithmetic lemma layer |
-| H1 | `classify(int)` | `QuickHeap::classify(int)` | ❌ open (4 residual goals — loop-invariant WD null-case) |
-| T2 | `partition` | `QuickHeap::partition([I,int,int,[I)` | ❌ open (multiset `\sum`; 77 s) |
-| T3 | `push(int)` | `QuickHeap::push(int)` | ❌ open (multiset `\sum`; 120 s timed_out) |
-| H2 | `appendToBucket` | `QuickHeap::appendToBucket(int,int)` | ❌ open (multiset `\sum`; 63 s) |
-| H3 | `growBucketArray(int)` | `QuickHeap::growBucketArray(int)` | ❌ open (arena-rebuild content preservation; 120 s timed_out) |
-| T4a | `pop()` (structure) | `QuickHeap::pop()` | ❌ open (invariant + `\sum`; 11 s) |
-| — | `drainBottom()` (helper) | `QuickHeap::drainBottom()` | ❌ open (invariant + `\sum`; 120 s timed_out) |
-
-Timings under key-cli at the 120 s budget: constructors 8–9 s, `size` 1 s, `isEmpty` 1 s,
-`growPivotCapacity` 6 s, `growBucketCapacity` 16 s, `randomIndex` 3 s. Open rows either finish
-proof search within the budget and return their residual goal set (`status "open"`, exit 1:
-`classify` 6 s, `pop` 11 s, `appendToBucket` 63 s, `partition` 77 s) or the 120 s search timeout
-trips (`status "timed_out"`, exit 2: `push`, `growBucketArray`, `drainBottom`). Exhausting the *step*
-budget is reported as a normal `open`; only wall-clock expiry is `timed_out`.
+The closed/open split recorded at the end of these experiments is: closed — both constructors,
+`size`, `isEmpty`, `growPivotCapacity`, `growBucketCapacity`, `randomIndex`; open — `classify`,
+`push`, `appendToBucket`, `partition`, `growBucketArray`, `drainBottom`, `pop`. The earlier
+per-theorem time table has been removed: times depend on machine, engine build, and budget, and
+the run summary in `README.md` is the only status of record. Exhausting the *step* budget is
+reported as a normal `open`; only wall-clock expiry is `timed_out`.
 
 "Open" rows were also probed (citool era) with tactic scripts (`oss`, `simp-heap`, `simp-int`,
 `simp-upd`, `symbex`, `tryclose`, `autopilot`, `smt`) and with Z3 (verdicts on the residual
@@ -313,14 +347,15 @@ proofs. Both light theorems are now **functionally complete** — every residual
 Both thus close once the WD framework limitation is lifted (e.g. a future KeY release that carries
 the needed non-null facts into WD branches).
 
-**All open contracts re-checked under key-cli at the 120 s budget (2026-11-21).** Residual goal
-counts at `KEY_MAX_STEPS=150000`, measured with `--print-open-goals` on the canonical settings.
+**All open contracts re-checked under key-cli at the 120 s budget (2026-11-21; counts are
+samples).** Residual goal counts at `KEY_MAX_STEPS=150000`, measured with `--print-open-goals` on
+the canonical settings.
 Formula-level null-case classification is from the 2026-11-15 citool (3.0.0-rc) probes below —
 counts for `pop`/`classify`/`randomIndex` are identical across engines, and `appendToBucket`/
 `partition` grow only through step-budget-dependent case splits; key-cli itself prints goal
 *position paths*, not formulas, so a fresh literal reclassification is not possible on its output.
 
-| contract | state at 120 s / 150k | residual goals | classification |
+| contract | state at 120 s / 150k (sample) | residual goals (sample) | classification |
 |----------|------------------------|-----------------|----------------|
 | `pop` | open (20 s) | 2 | 0 functional — null-case only |
 | `classify` | open (14 s) | 32 | 0 functional — null-case only |
@@ -393,7 +428,8 @@ and still leaves the *caller*-side range facts (`0 <= pidx < len`) unprovable (j
 
 **Net:** without additional help the remaining theorems cannot be closed. The **2026-11-21 lemma
 layer** (see the section above) supplies the jmod/jdiv/unsigned-shift range facts as user taclets,
-which closes `randomIndex` (7/14) and cuts `classify` to 4 residuals. The residue that remains is
+which closes `randomIndex` (7/14) and cuts `classify` to 4 residuals in that sample (32 in
+another). The residue that remains is
 (a) `classify`'s loop-invariant WD null-case, which needs the engine to propagate the invariant's
 `!= null` conjuncts (not fixable by true lemmas), and (b) the `\sum` / array-content obligations of
 the bucket mutators, which would need dedicated summation-update lemmas.

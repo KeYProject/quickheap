@@ -1,4 +1,4 @@
-# QuickHeap — a KeY-verified min-order QuickHeap over `int` keys
+# QuickHeap — a min-order QuickHeap over `int` keys, partially KeY-verified
 
 A single-class implementation (`edu.kit.quickheap.QuickHeap`) of a **QuickHeap** priority queue
 over primitive `int` keys, in the *scalar SimdQuickHeap* layout (Breitling / Groot Koerkamp /
@@ -7,8 +7,15 @@ Williams, ESA 2026, arXiv:2604.25681; derived from the QuickHeap of Navarro &amp
 
 The code is written for Java 11, uses only primitives and plain arrays (no generics, lambdas, or
 library collections), and is annotated with **JML specifications** so its functional correctness
-can be checked with the **KeY** interactive theorem prover. The verification gate is honest:
-a proof only counts when KeY's `Proof.closed()` reports it closed.
+can be checked with the **KeY** interactive theorem prover. **The verification is partial:
+7 of 14 contracts are closed** (both constructors, `size`, `isEmpty`, `growPivotCapacity`,
+`growBucketCapacity`, `randomIndex`). **No element-moving contract is closed**: `push`,
+`appendToBucket`, `partition`, `growBucketArray`, `drainBottom`, and `pop` are open. In
+particular, `pop`'s current contract only states `size_ == \old(size_) - 1` (and that proof is
+open); it does not specify that the returned value is a minimum or that exactly one occurrence was
+removed. The gate
+is honest: a proof only counts when KeY's `Proof.closed()` reports it closed, machine-readably
+as `KEY_RESULT status: "closed"`.
 
 ## Data structure
 
@@ -29,9 +36,11 @@ for the full design rationale.
 
 * JDK 21 (Gradle toolchain; the verified code compiles at `--release 11`)
 * Gradle 8.10 (via the wrapper, `./gradlew`)
-* For verification only: `verify/tools/key-cli/key-cli.jar` — the requirements-conformant KeY
-  headless CLI ([`docs/keY-interface-requirements.md`](docs/keY-interface-requirements.md)),
-  bundling KeY 3.1.0-dev. Committed in-repo, so verification has zero downloads.
+* For verification only: `verify/tools/key-cli/key-cli.jar` — the KeY headless CLI
+  ([`docs/keY-interface-requirements.md`](docs/keY-interface-requirements.md)), bundling KeY
+  3.1.0-dev. It is committed in-repo, so verification has zero downloads. The jar is an opaque
+  binary whose source/build is not in this repository; its SHA-256 and trust implications are
+  recorded in [`verify/README.md`](verify/README.md#provenance-and-trust-key-cli).
 
 ## Build & test
 
@@ -48,12 +57,17 @@ are `Proof.closed()` (machine-reported as `KEY_RESULT` `status: "closed"`). Sett
 load file [`verify/project.key`](verify/project.key).
 
 ```bash
-bash verify/verify.sh                       # honest matrix, 150k steps / 120 s each
-KEY_MAX_STEPS=150000 KEY_GUARD_S=120 bash verify/verify.sh   # the numbers in this README
+bash verify/verify.sh                       # honest matrix, 150k steps / 120 s each (defaults)
+KEY_MAX_STEPS=150000 KEY_GUARD_S=120 bash verify/verify.sh   # same run, spelled out explicitly
 ```
 
-* [`verify/README.md`](verify/README.md) — CLI reference, settings findings, theorem table, and
-  recorded KeY limitations.
+The script exits non-zero while any contract is open (currently 7/14 closed), so a failing run is
+the expected outcome today. Only its `KEY_RESULT` lines and exit status are authoritative;
+timings and residual goal counts quoted in prose are samples and vary by machine, engine build,
+step budget, and timeout.
+
+* [`verify/README.md`](verify/README.md) — CLI reference, settings findings, per-contract evidence,
+  key-cli provenance/trust note, and recorded KeY limitations.
 * [`docs/jml-specification.md`](docs/jml-specification.md) — report explaining the JML
   specification (class invariant conjunct by conjunct, every method contract, loop invariants,
   frames, and the remaining obligation families).
@@ -63,38 +77,52 @@ KEY_MAX_STEPS=150000 KEY_GUARD_S=120 bash verify/verify.sh   # the numbers in th
   — open-goal classification and Z3-verdict diagnostics.
 * `verify/scripts/<theorem>.pscript` — optional per-theorem tactic scripts (none currently).
 
-### Verification status (2026-11-22)
+### Verification status (authoritative, 2026-12-14)
 
-Each contract below is proved fresh through KeY's `Proof.closed()` gate with the in-repo
-`key-cli` (KeY 3.1.0-dev; `KEY_MAX_STEPS=150000`, 120 s per-contract timeout).
-**7 of 14 are verified.** The `randomIndex` row is closed by a documented arithmetic lemma
-layer (range facts for `jmod`/`jdiv`/unsigned shift as `userTaclets1` problem taclets); see
-[`verify/README.md`](verify/README.md#lemma--trust-layer-user-taclets-2026-11-21). Every row also
-leaves a proof file under `verify/proofs/` — the closed proof, or a partial proof for an open row
-(`--save-partial`) — git-ignored and re-checkable with `key-cli replay`.
+This table is the **status of record**; [`verify/README.md`](verify/README.md) carries the
+supporting evidence, settings findings, and residual analysis. Every contract is proved fresh
+through KeY's `Proof.closed()` gate with the in-repo `key-cli` (KeY 3.1.0-dev; default
+`KEY_MAX_STEPS=150000`, 120 s per-contract timeout). **7 of 14 are closed.** Rows are proven by
+canonical contract name as listed in [`verify/contracts.list`](verify/contracts.list).
 
-| Contract | Status | Time |
-|----------|--------|------|
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::QuickHeap(long)].JML normal_behavior operation contract.0` | closed | 6 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::QuickHeap()].JML normal_behavior operation contract.0` | closed | 6 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::size()].JML normal_behavior operation contract.0` | closed | 2 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::isEmpty()].JML normal_behavior operation contract.0` | closed | 2 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growPivotCapacity()].JML normal_behavior operation contract.0` | closed | 9 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growBucketCapacity()].JML normal_behavior operation contract.0` | closed | 17 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::randomIndex(int)].JML normal_behavior operation contract.0` | closed | 3 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::push(int)].JML normal_behavior operation contract.0` | open | 120 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::appendToBucket(int,int)].JML normal_behavior operation contract.0` | open | 75 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::partition([I,int,int,[I)].JML normal_behavior operation contract.0` | open | 93 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growBucketArray(int)].JML normal_behavior operation contract.0` | open | 120 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::drainBottom()].JML normal_behavior operation contract.0` | open | 120 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::pop()].JML normal_behavior operation contract.0` | open | 17 s |
-| `edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::classify(int)].JML normal_behavior operation contract.0` | open | 10 s |
+| Contract | Status |
+|----------|--------|
+| `QuickHeap(long)` (seeded constructor) | ✅ closed |
+| `QuickHeap()` (default constructor) | ✅ closed |
+| `size()` | ✅ closed |
+| `isEmpty()` | ✅ closed |
+| `growPivotCapacity()` | ✅ closed |
+| `growBucketCapacity()` | ✅ closed |
+| `randomIndex(int)` | ✅ closed (needs the documented arithmetic lemma layer) |
+| `classify(int)` | ❌ open |
+| `push(int)` | ❌ open |
+| `appendToBucket(int,int)` | ❌ open |
+| `partition(int[],int,int,int[])` | ❌ open |
+| `growBucketArray(int)` | ❌ open |
+| `drainBottom()` | ❌ open |
+| `pop()` | ❌ open (contract states only `size_ == \old(size_) - 1`) |
 
-The `open` rows are goals KeY leaves open (see [`verify/README.md`](verify/README.md) for the
-per-theorem evidence). `classify` and `pop` leave only null-case goals (`==> field = null`, the
-normal form of the branch hypothesis `field != null`); `classify`'s index-out-of-bounds branch is
-closed by carrying `np < pivots.length` in its loop invariant. The other open rows leave functional
-`\sum`/array-content obligations.
+Interpretation:
+
+* **No element-moving contract is closed.** `push`, `appendToBucket`, `partition`,
+  `growBucketArray`, `drainBottom`, and `pop` all leave proof goals open, so the heap's
+  functional behaviour (minimum returned, multiset shift) is **not** KeY-verified.
+* `pop()`'s contract at
+  [`QuickHeap.java`](src/main/java/edu/kit/quickheap/QuickHeap.java) states only the size
+  decrease. It says nothing about the returned value or about element preservation, and its proof
+  is open. The `drainBottom()` helper carries a richer contract, but that proof is open too.
+* `randomIndex` is closed only because of a trusted, problem-specific arithmetic taclet layer
+  (range facts for `jmod`/`jdiv`/unsigned shift, attached as `userTaclets1` rules in
+  `verify/project.key`); see
+  [`verify/README.md`](verify/README.md#lemma--trust-layer-user-taclets-2026-11-21). These
+  lemmas are not re-proved by this pipeline.
+* `classify` and `pop` leave null-case goals — the normal form of the branch hypothesis
+  `field != null` — plus remaining functional obligations for the other rows; see
+  [`verify/README.md`](verify/README.md) for the per-contract evidence. Residual goal counts are
+  sample- and engine-dependent and are not part of this status.
+* Every row leaves a proof file under `verify/proofs/` — the closed proof, or a partial proof for
+  an open row (`--save-partial`). The directory is git-ignored; files can be re-checked with
+  `key-cli replay`, but the gate never trusts a stored proof.
 
 JML frames are exact (no `assignable \everything`): `push` = `size_, lens[*], bucketData,
 bucketData[*], bucketStart, bucketCap`; `pop`/`drainBottom` list every counter, array reference,
@@ -119,6 +147,8 @@ Two design decisions shape the code so KeY can prove it; both are documented in
 src/main/java/edu/kit/quickheap/QuickHeap.java   # the verified implementation + JML specs
 src/test/java/edu/kit/quickheap/                 # JUnit 5 tests
 verify/                                         # KeY gate: verify.sh, contracts.list, project.key,
-                                                #   proofs/, tools/ (downloaded), goalviewer, smtprobe
+                                                #   proofs/, tools/key-cli (committed jar), goalviewer,
+                                                #   smtprobe; Makefile wraps verify.sh; sweep.sh and
+                                                #   quickheap.key are legacy/historical
 docs/                                           # JML report, design spec, KeY interface notes, task plan
 ```
