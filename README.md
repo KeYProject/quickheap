@@ -53,6 +53,10 @@ for the full design rationale.
 The build uses **JUnit 6.1.3** and **JaCoCo 0.8.12**. `./gradlew check` enforces 100% branch
 coverage of the production code (no exclusions, threshold `COVEREDRATIO = 1.0` for `BRANCH`).
 
+CI (`.gitlab-ci.yml`) runs `./gradlew check` as a **blocking** `test` job and the KeY gate as a
+**non-blocking** `verify` job while the gate is still red (7/14). Flip `allow_failure` on `verify`
+once every contract in `verify/contracts.list` is closed.
+
 ## Verification
 
 The gate is `verify/verify.sh`: it proves every theorem in
