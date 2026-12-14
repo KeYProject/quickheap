@@ -43,6 +43,9 @@ public final class QuickHeap {
 
     //@ public invariant
     //@   bucketData != null && bucketStart != null && bucketCap != null && lens != null && pivots != null
+    //@   && bucketData != bucketStart && bucketData != bucketCap && bucketData != lens
+    //@   && bucketData != pivots && bucketStart != bucketCap && bucketStart != lens
+    //@   && bucketStart != pivots && bucketCap != lens && bucketCap != pivots && lens != pivots
     //@   && 0 <= np && nb == np + 1
     //@   && bucketStart.length == bucketCap.length && bucketCap.length == lens.length
     //@   && bucketStart.length >= nb && pivots.length >= nb
@@ -196,6 +199,9 @@ public final class QuickHeap {
     /*@ private normal_behavior
       @   requires bucketData != null && bucketStart != null && bucketCap != null
       @       && lens != null && pivots != null
+      @       && bucketData != bucketStart && bucketData != bucketCap && bucketData != lens
+      @       && bucketData != pivots && bucketStart != bucketCap && bucketStart != lens
+      @       && bucketStart != pivots && bucketCap != lens && bucketCap != pivots && lens != pivots
       @       && 0 <= np && nb == np + 1
       @       && bucketStart.length == bucketCap.length && bucketCap.length == lens.length
       @       && bucketStart.length >= nb && pivots.length >= np
@@ -219,6 +225,9 @@ public final class QuickHeap {
       @             bucketStart[*], bucketCap[*], lens[*], pivots[*];
       @   ensures bucketData != null && bucketStart != null && bucketCap != null
       @       && lens != null && pivots != null
+      @       && bucketData != bucketStart && bucketData != bucketCap && bucketData != lens
+      @       && bucketData != pivots && bucketStart != bucketCap && bucketStart != lens
+      @       && bucketStart != pivots && bucketCap != lens && bucketCap != pivots && lens != pivots
       @       && 0 <= np && nb == np + 1
       @       && bucketStart.length == bucketCap.length && bucketCap.length == lens.length
       @       && bucketStart.length >= nb && pivots.length >= np
@@ -244,6 +253,9 @@ public final class QuickHeap {
         /*@ loop_invariant
           @   bucketData != null && bucketStart != null && bucketCap != null
           @   && lens != null && pivots != null && nb == np + 1
+          @   && bucketData != bucketStart && bucketData != bucketCap && bucketData != lens
+          @   && bucketData != pivots && bucketStart != bucketCap && bucketStart != lens
+          @   && bucketStart != pivots && bucketCap != lens && bucketCap != pivots && lens != pivots
           @   && bucketStart.length == bucketCap.length && bucketCap.length == lens.length
           @   && bucketStart.length >= nb && pivots.length >= np
           @   && (\forall int b; 0 <= b && b < nb;
