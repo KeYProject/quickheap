@@ -45,9 +45,13 @@ for the full design rationale.
 ## Build & test
 
 ```bash
-./gradlew test            # 22 JUnit 5 tests (differential, determinism, structure, stress)
+./gradlew test            # 90 JUnit 6 tests (differential, determinism, structure, stress, branch coverage)
+./gradlew check           # tests + JaCoCo 100% branch-coverage gate
 ./gradlew classes         # compile the verified sources
 ```
+
+The build uses **JUnit 6.1.3** and **JaCoCo 0.8.12**. `./gradlew check` enforces 100% branch
+coverage of the production code (no exclusions, threshold `COVEREDRATIO = 1.0` for `BRANCH`).
 
 ## Verification
 
@@ -152,7 +156,7 @@ Two design decisions shape the code so KeY can prove it; both are documented in
 
 ```
 src/main/java/edu/kit/quickheap/QuickHeap.java   # the verified implementation + JML specs
-src/test/java/edu/kit/quickheap/                 # JUnit 5 tests
+src/test/java/edu/kit/quickheap/                 # JUnit 6 tests (90; 100% branch coverage)
 verify/                                         # KeY gate: verify.sh, contracts.list, project.key,
                                                 #   proofs/, tools/key-cli (committed jar), goalviewer,
                                                 #   smtprobe; Makefile wraps verify.sh; sweep.sh and
