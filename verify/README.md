@@ -156,6 +156,19 @@ Parse/setup facts (verified): `\settings` must come **first** in the `.key` (bef
 (`~/.key` by default) KeY reads `proof-settings.json`; key-cli otherwise uses the load-file
 settings and in-code defaults.
 
+**`mergeGenerateIsWeakeningGoal` (measured 2026-12-14): keep it `off`.** The canonical profile
+sets `mergeGenerateIsWeakeningGoal:off`; turning it `on` was tested on the two most
+branch-multiplied rows and is not a win: `push` 96 → 95 goals, `appendToBucket` 22 → **26**
+(worse). The duplication behind `push` (one obligation shape repeated 84×) therefore does not
+come from that option.
+
+**The residual rows are not budget-starved (measured 2026-12-14).** `appendToBucket` with
+`--timeout 600000` and `-Xmx6g` stops by itself after **169 s** with status `open` — the prover
+saturates. Raising `KEY_GUARD_S` will not close them. The blockers are two engine gaps
+(`\sum` congruence over pointwise-equal array replacement, and anonymous-heap identification for
+`assignable \nothing` methods); the evidence and the six measured placement variants are in
+[`docs/verification/unproven-clauses.md` → §14](../docs/verification/unproven-clauses.md).
+
 ## Lemma / trust layer (user taclets, 2026-11-21)
 
 The residual goals of the open contracts are KeY-internal fragments the automatic strategy cannot

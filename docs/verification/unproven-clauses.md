@@ -62,7 +62,25 @@ They are **NORMAL FORM**, and they inflate the goal count without representing a
 
 ---
 
-## 2. Closed rows — nothing unproved
+## 1b. How many *distinct* obligations are behind the counts
+
+The goal counts are not a count of distinct proof obligations. Comparing the 22/96/164/471
+succedents after stripping KeY's `origin` labels:
+
+| Row | Goals | Distinct shapes | Goals in duplicate groups | Largest duplicate group |
+|---|---:|---:|---:|---:|
+| `appendToBucket` | 22 | 15 | 12 | 3 |
+| `push` | 96 | **10** | 90 | **84** |
+| `growBucketArray` | 16 | **5** | 15 | 8 |
+| `drainBottom` | 164 | 44 | 163 | 4 |
+| `partition` | 471 | **21** | 470 | 66 |
+
+So `push` is 10 obligations, one of them replicated 84 times; `partition` is 21 obligations,
+one replicated 66 times. The large counts are branch/instantiation multiplication of a small
+number of sequents, which is why "goal count" is a poor progress metric and why `push` should be
+read as a single hard clause, not as 96 failures.
+
+---
 
 ### `QuickHeap(long seed)`, `QuickHeap()`
 
@@ -188,6 +206,43 @@ the bucket:
 `splitCountAt` splits the outer sum at bucket `b`; nothing yet splits the inner sum at the new
 last element. That is the concrete missing shape, not an aliasing problem.
 
+### The lemma calls leave an un-simplified anonymous heap (verified)
+
+The dominating multiset goals are of the form
+
+```text
+bsum(b2; 0..nb; bsum(i; 0..lens[b2]; f(heapAfter_splitCountAt, …)))
+  = 1 + bsum(b2; 0..nb; bsum(i; 0..lens[b2]; f(heap, …)))
+```
+
+i.e. the two sides read the *same* heap under two names. The antecedent contains, with origin
+`assignable @ QuickHeap.java @ line 492`:
+
+```text
+anon(heapAfter_splitSizeAt, empty<Pair<Object,Field>>, anon_heap_splitCountAt)
+  = heapAfter_splitCountAt
+```
+
+KeY applies each lemma's `assignable \nothing` by introducing an anonymous heap, but **never
+simplifies `anon(h, empty, f) = h`**. Consequently there is no `heapAfter_splitCountAt = heap`
+fact anywhere in the sequent, and any goal that mixes the two heap names is unprovable
+regardless of budget. The 469 `heapAfter_splitCountAt` and 237 `heapAfter_splitSizeAt` references
+in the append proof are this artifact.
+
+Measured consequences:
+
+- the split lemmas themselves close in 1–2 s, so the `bsum` rearrangement is not the problem;
+- the *call* is what costs: the residual family is "same sum, two heap names";
+- a `splitBucketAppend` last-element lemma (the missing inner split) does **not** help:
+  written `i <= lens[b]` it leaves 8 goals, and rewritten as `i < lens[b] + 1` (which matches
+  KeY's `bsum` bound shape) it **closes** — but `appendToBucket` then goes **22 → 25**, because the
+  extra call adds another anonymous heap instead of removing the first one.
+
+So the next change is not another lemma but **removing the lemma calls**: state the two splits as
+pure `//@ assert`s of the `bsum` identities inside `appendToBucket`. An `assert` is proved at that
+program point and becomes an antecedent; it introduces no method call and therefore no
+`heapAfter_*` name.
+
 Two corrections to earlier notes, both measured:
 
 - **`growBucketArray` is neither inlined nor applied in this proof.** The append proof contains
@@ -249,8 +304,10 @@ invariant was tightened from `0 <= bucketCap[b]`).
 
 Measured: all 16 goals carry 10 alias + 5 null; each cites 6 of the 7 clauses plus one to four of
 the four loop invariants (`newCap` construction, `total` accumulation, `newStart` offsets,
-`newData` copy). This is the row where `length(…)` side conditions are real: up to **54**
-occurrences per goal. It is the cheapest *functional* row and the natural next target.
+`newData` copy). The 16 goals collapse to only **5 distinct shapes** (largest group 8), so this
+is a small obligation set, not a combinatorial explosion. This is the row where `length(…)` side
+conditions are real: up to **54** occurrences per goal. It is the cheapest *functional* row and
+the natural next target.
 
 ---
 
@@ -359,7 +416,11 @@ zero-capacity bucket for which `growBucketArray`'s precondition fails.
   - `growBucketArray` is applied **modularly**, not inlined; there are no fresh-array alias
     goals in the append residual.
   - the `assignable` frame of `appendToBucket`/`push` is **adequate**; adding
-    `bucketStart[*]`/`bucketCap[*]` is measured worse (22 → 29, 96 → 98).
+    `bucketStart[*]`/`bucketCap[*]` is measured worse (22 → 29, 96 → 98);
+  - putting the size-split tautology in the class invariant removes the lemma-call heap names and
+    collapses the counts (`appendToBucket` 22 → 10, `push` 96 → 10, `partition` 471 → 17,
+    `drainBottom` 164 → 6) but breaks `growBucketCapacity`, `growPivotCapacity` and worsens
+    `classify`/`pop`, so it is **not** adopted. See §14.
 
 ---
 
@@ -387,12 +448,15 @@ invariant/assignable @ line N` origins per goal.
 
 ## 13. What the measurements suggest as next steps
 
-Ordered by expected value, derived from the attribution above rather than from the goal count:
-
-1. **`push` is a branch problem, not a specification problem.** One clause, ~85 sibling
-   branches. Levers: `mergeGenerateIsWeakeningGoal:on` (currently `off`), loop/method inlining
-   of `classify`, or a `push`-level `splitCountAt` call so the multiset obligation is stated once
-   at the changed bucket instead of being re-derived per branch.
+Ordered by expected value, derived from the attribution above rather than from the goal count.
+**Read §14 first**: the placement experiments there supersede items 1–2 — the goal counts collapse
+when the split lives in the class invariant, and the only thing preventing adoption is engine
+support for `\sum` congruence over replaced arrays and for anonymous-heap identification.
+1. **`push` is a branch problem, not a specification problem.** One clause, ~10 distinct shapes,
+   one replicated 84 times. Tested lever: `mergeGenerateIsWeakeningGoal:on` — measured and
+   rejected, `push` 96 → 95 while `appendToBucket` got worse, 22 → 26. Remaining levers: inline
+   `classify`, or give `push` its own bucket-level split so the multiset obligation is stated once
+   instead of being re-derived per branch.
 2. **`appendToBucket` needs the content triple, not more lemmas.** The two split lemmas close the
    one-step `size`/count forms; what remains is prefix, other-`lens` and their interaction with
    `bsum`, i.e. the `b2 != b` sum regions. A one-step split over `b2 != b` (not over `b`) is the
@@ -403,3 +467,66 @@ Ordered by expected value, derived from the attribution above rather than from t
 4. **`partition` needs its own kept/moved split lemma**; `splitCountAt` does not apply.
 5. **`pop`/`drainBottom` need specification work first** (minimum, occurrence, one-per-pop) before
    any closure claim means anything.
+
+---
+
+## 14. Placement experiments for the size split (all measured 2026-12-14)
+
+The one-step `bsum` size split is a **tautology** for `0 <= b < nb`. It therefore has more than
+one possible home, and the four homes were measured against the base configuration
+(`splitSizeAt`/`splitCountAt` method calls, 9 closed / 7 open).
+
+| Placement | `appendToBucket` | `push` | Closed rows |
+|---|---:|---:|---|
+| **base:** `splitSizeAt(b)` method call (`assignable \nothing`) | **22** | **96** | **9** |
+| tautology as **class-invariant** conjunct, call removed | **10** | **10** | **6** ← regressions |
+| tautology in `appendToBucket`'s **`requires`**, call removed | 26 | 99 | 9 |
+| `//@ assert` of the tautology at the **end** of the method body | 26 | — | — |
+| `//@ assert` of the tautology at the **start** of the method body | 30 | 95 | — |
+| extra `splitBucketAppend` last-element lemma at the call site | 25 | — | — |
+
+With the tautology in the class invariant the goal counts collapse across the board —
+`push` 96 → 10, `partition` 471 → 17, `drainBottom` 164 → 6 — but **three previously closed rows
+break**, so the configuration cannot be adopted:
+
+| Row | Base | Invariant placement |
+|---|---:|---:|
+| `growBucketCapacity` | **closed** | open, 11 goals |
+| `growPivotCapacity` | **closed** | open, 9 goals |
+| `classify` | open, 4 | open, 17 |
+| `pop` | open, 2 | open, 9 |
+
+Two distinct engine gaps cause the regressions, which is why no placement wins:
+
+1. **`\sum` does not transfer across pointwise-equal array replacement.** `growBucketCapacity`
+   and `growPivotCapacity` install fresh arrays (`lens = nl`, `pivots = np`) with an `ensures`
+   stating pointwise equality for `i < nb`, but the invariant tautology is a `\sum` over the new
+   array term and KeY has no congruence step from "pointwise equal" to "equal `bsum`".
+2. **Anonymous heaps are never identified with their source.** For `assignable \nothing`
+   methods the call rule introduces `anon(pre, empty, f) = post` but never
+   `anon(h, empty, f) = h`, so any invariant conjunct that reads the heap through `\sum` becomes
+   unprovable for `classify`, `pop` (and for the lemma calls in `appendToBucket`/`push`, see §5).
+   A bare engine axiom `anon(h, empty, h2) = h` is **not sound** under KeY's own `selectOfAnon`
+   rule, which takes values at `freshLocs(h)` from `h2` regardless of the assignable set — so this
+   gap cannot be closed by a one-line taclet.
+
+Consequence: the **class-invariant** placement is the right *specification* shape (it is the only
+form that removes the lemma-call heap names), and it is blocked on engine support, not on JML
+wording. Any further attempt should first establish gap 1 and gap 2 as admissible rules, rather
+than adding more lemmas.
+
+### Budget is not the limit (measured)
+
+`appendToBucket` with a 600 s budget and 6 GB heap stops **by itself at 169 s** with status
+`open` (29 goals) — the prover saturates, it is not starved. Raising `KEY_GUARD_S` will not close
+these rows; the two gaps above will.
+
+### Levers that were tested and rejected
+
+| Lever | Result |
+|---|---|
+| `mergeGenerateIsWeakeningGoal:on` | `push` 96 → 95, `appendToBucket` 22 → **26** |
+| adding `bucketStart[*]`, `bucketCap[*]` to the frame | `appendToBucket` 22 → **29**, `push` 96 → **98** |
+| 600 s budget instead of 120 s | same residual (saturates at 169 s) |
+| removing the prefix-preservation clause | 22 → **27** |
+| extra bucket-internal last-element split lemma | 22 → **25** |
