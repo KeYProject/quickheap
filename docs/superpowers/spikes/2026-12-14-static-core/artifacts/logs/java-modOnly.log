@@ -1,0 +1,22 @@
+CONTRACT edu.kit.quickheap.SpikeDiag[edu.kit.quickheap.SpikeDiag::modOnly(int,int)].JML normal_behavior operation contract.0
+OPEN-GOAL-COUNT 2
+GOAL 0 1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1
+  jmod(r, len) >= len
+  jmod(r, len) >= 0
+  wellFormed(heap)
+  inRangeInt(r)
+  inRangeInt(len)
+  measuredByEmpty
+  len >= 1
+  ==>
+
+GOAL 1 1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.2.1.1.1.1.1.1.1
+  jmod(r, len) <= -1
+  wellFormed(heap)
+  inRangeInt(r)
+  inRangeInt(len)
+  measuredByEmpty
+  len >= 1
+  ==>
+
+KEY_RESULT {"version":1,"contract":"edu.kit.quickheap.SpikeDiag[edu.kit.quickheap.SpikeDiag::modOnly(int,int)].JML normal_behavior operation contract.0","status":"open","openGoals":2,"elapsedMs":227,"proofFile":null,"smtCalls":0,"smtProved":0,"errorMessage":null}

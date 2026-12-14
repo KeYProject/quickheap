@@ -1,0 +1,8 @@
+0	edu.kit.quickheap.SpikeCore::append	edu.kit.quickheap.SpikeCore[edu.kit.quickheap.SpikeCore::append([I,[I,[I,int,int,int)].JML normal_behavior operation contract.0
+1	edu.kit.quickheap.SpikeCore::classify	edu.kit.quickheap.SpikeCore[edu.kit.quickheap.SpikeCore::classify([I,int,int)].JML normal_behavior operation contract.0
+2	edu.kit.quickheap.SpikeCore::grown	edu.kit.quickheap.SpikeCore[edu.kit.quickheap.SpikeCore::grown([I,int,int)].JML normal_behavior operation contract.0
+3	edu.kit.quickheap.SpikeCore::partition	edu.kit.quickheap.SpikeCore[edu.kit.quickheap.SpikeCore::partition([I,int,int,[I)].JML normal_behavior operation contract.0
+4	edu.kit.quickheap.SpikeCore::randomIndex	edu.kit.quickheap.SpikeCore[edu.kit.quickheap.SpikeCore::randomIndex(long,int,[J)].JML normal_behavior operation contract.0
+5	edu.kit.quickheap.SpikeCore::upper31	edu.kit.quickheap.SpikeCore[edu.kit.quickheap.SpikeCore::upper31(long,[J)].JML normal_behavior operation contract.0
+6	edu.kit.quickheap.SpikeCore::wholeHeapSnapshot	edu.kit.quickheap.SpikeCore[edu.kit.quickheap.SpikeCore::wholeHeapSnapshot([I,[I,[I,int,int,[I)].JML normal_behavior operation contract.0
+7	edu.kit.quickheap.SpikeCore::writeOut	edu.kit.quickheap.SpikeCore[edu.kit.quickheap.SpikeCore::writeOut([I,int)].JML normal_behavior operation contract.0

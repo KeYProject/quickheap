@@ -1,0 +1,4 @@
+8	edu.kit.quickheap.SpikeDiag::readInt	edu.kit.quickheap.SpikeDiag[edu.kit.quickheap.SpikeDiag::readInt([I)].JML normal_behavior operation contract.0
+9	edu.kit.quickheap.SpikeDiag::readLong	edu.kit.quickheap.SpikeDiag[edu.kit.quickheap.SpikeDiag::readLong([J)].JML normal_behavior operation contract.0
+10	edu.kit.quickheap.SpikeDiag::writeInt	edu.kit.quickheap.SpikeDiag[edu.kit.quickheap.SpikeDiag::writeInt([I,int)].JML normal_behavior operation contract.0
+11	edu.kit.quickheap.SpikeDiag::writeLong	edu.kit.quickheap.SpikeDiag[edu.kit.quickheap.SpikeDiag::writeLong([J,long)].JML normal_behavior operation contract.0

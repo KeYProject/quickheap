@@ -1,0 +1,19 @@
+CONTRACT edu.kit.quickheap.SpikeCore[edu.kit.quickheap.SpikeCore::upper31(long,[J)].JML normal_behavior operation contract.0
+OPEN-GOAL-COUNT 2
+GOAL 0 1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.2.1.1.1.1.1.1.1.1.1.1.1
+     javaUnsignedShiftRightLong(  1442695040888963407\n                              +   state\n                                * 6364136223846793005,\n                              33)\n>= 2147483648
+  wellFormed(heap)
+  stateOut.$created = TRUE
+  measuredByEmpty
+  stateOut.length >= 1
+  ==> stateOut = null
+
+GOAL 1 1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.2.1.1.1.1.1.1.1
+     javaUnsignedShiftRightLong(  1442695040888963407\n                              +   state\n                                * 6364136223846793005,\n                              33)\n<= -1
+  wellFormed(heap)
+  stateOut.$created = TRUE
+  measuredByEmpty
+  stateOut.length >= 1
+  ==> stateOut = null
+
+KEY_RESULT {"version":1,"contract":"edu.kit.quickheap.SpikeCore[edu.kit.quickheap.SpikeCore::upper31(long,[J)].JML normal_behavior operation contract.0","status":"open","openGoals":2,"elapsedMs":863,"proofFile":"/home/local/weigl/oc-trees/quickheap-spike/logs/edu.kit.quickheap.SpikeCore::upper31.proof","smtCalls":0,"smtProved":0,"errorMessage":null}

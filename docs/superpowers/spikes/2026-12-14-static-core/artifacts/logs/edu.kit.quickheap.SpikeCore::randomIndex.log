@@ -1,0 +1,22 @@
+CONTRACT edu.kit.quickheap.SpikeCore[edu.kit.quickheap.SpikeCore::randomIndex(long,int,[J)].JML normal_behavior operation contract.0
+OPEN-GOAL-COUNT 2
+GOAL 0 1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.2.1.1.1.1.1.1.1.1.1.1.1
+     jmod(javaUnsignedShiftRightLong(  1442695040888963407\n                                   +   state\n                                     * 6364136223846793005,\n                                ...
+     jmod(javaUnsignedShiftRightLong(  1442695040888963407\n                                   +   state\n                                     * 6364136223846793005,\n                                ...
+  wellFormed(heap)
+  stateOut.$created = TRUE
+  measuredByEmpty
+  len >= 1
+  stateOut.length >= 1
+  ==> stateOut = null
+
+GOAL 1 1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.2.1.1.1.1.1.1.1
+     jmod(javaUnsignedShiftRightLong(  1442695040888963407\n                                   +   state\n                                     * 6364136223846793005,\n                                ...
+  wellFormed(heap)
+  stateOut.$created = TRUE
+  measuredByEmpty
+  len >= 1
+  stateOut.length >= 1
+  ==> stateOut = null
+
+KEY_RESULT {"version":1,"contract":"edu.kit.quickheap.SpikeCore[edu.kit.quickheap.SpikeCore::randomIndex(long,int,[J)].JML normal_behavior operation contract.0","status":"open","openGoals":2,"elapsedMs":1115,"proofFile":"/home/local/weigl/oc-trees/quickheap-spike/logs/edu.kit.quickheap.SpikeCore::randomIndex.proof","smtCalls":0,"smtProved":0,"errorMessage":null}

@@ -1,0 +1,45 @@
+CONTRACT edu.kit.quickheap.SpikeDiag[edu.kit.quickheap.SpikeDiag::drawIndex(long,int)].JML normal_behavior operation contract.0
+OPEN-GOAL-COUNT 4
+GOAL 0 1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1
+  jmod(moduloInt(moduloLong(s / 8589934592)), len) >= len
+  jmod(moduloInt(moduloLong(s / 8589934592)), len) >= 0
+  s >= 0
+  wellFormed(heap)
+  inRangeLong(s)
+  inRangeInt(len)
+  measuredByEmpty
+  len >= 1
+  ==>
+
+GOAL 1 1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.2.1.1.1.1.1.1.1
+  jmod(moduloInt(moduloLong(s / 8589934592)), len) <= -1
+  s >= 0
+  wellFormed(heap)
+  inRangeLong(s)
+  inRangeInt(len)
+  measuredByEmpty
+  len >= 1
+  ==>
+
+GOAL 2 1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.2.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1
+     jmod(moduloInt(addJlong(moduloLong(s / 8589934592),\n                           moduloLong(2147483648))),\n        len)\n>= len
+     jmod(moduloInt(addJlong(moduloLong(s / 8589934592),\n                           moduloLong(2147483648))),\n        len)\n>= 0
+  s <= -1
+  wellFormed(heap)
+  inRangeLong(s)
+  inRangeInt(len)
+  measuredByEmpty
+  len >= 1
+  ==>
+
+GOAL 3 1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.2.1.1.1.1.1.1.1.2.1.1.1.1.1.1.1
+     jmod(moduloInt(addJlong(moduloLong(s / 8589934592),\n                           moduloLong(2147483648))),\n        len)\n<= -1
+  s <= -1
+  wellFormed(heap)
+  inRangeLong(s)
+  inRangeInt(len)
+  measuredByEmpty
+  len >= 1
+  ==>
+
+KEY_RESULT {"version":1,"contract":"edu.kit.quickheap.SpikeDiag[edu.kit.quickheap.SpikeDiag::drawIndex(long,int)].JML normal_behavior operation contract.0","status":"open","openGoals":4,"elapsedMs":430,"proofFile":null,"smtCalls":0,"smtProved":0,"errorMessage":null}

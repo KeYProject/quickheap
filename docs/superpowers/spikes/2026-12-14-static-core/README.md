@@ -11,11 +11,16 @@ The spike was a **NO-GO**; see [`RESULT.md`](RESULT.md).
   `\javaSource "src"` relative to this directory and contain **no** custom `\rules` layer.
 - `final/summary.tsv`, `final/main.list` — the per-row summary and contract list.
 
-## Not committed
+## Raw artifacts
 
-The raw KeY proof and log artifacts are large (hundreds of MB) and are intentionally not committed.
-They remain in the throwaway worktree `/home/local/weigl/oc-trees/quickheap-spike` (if still
-present) and can be regenerated from the source and load files here with
+The raw KeY proof/log artifacts are committed under [`artifacts/`](artifacts/) (about 365 MB in
+the working tree; Git stores identical blobs once and compresses text in the pack):
+
+- `artifacts/final/` — the final per-row `.proof` and `.log` files, `summary.tsv`, and `main.list`.
+- `artifacts/logs/` — the probe and diagnostic logs/proofs, including the 600k-step runs.
+- `artifacts/diag*.txt` — diagnostic output.
+
+They can also be regenerated from the source and load files here with
 `verify/tools/key-cli/key-cli.jar`.
 
 Nothing here is part of the Gradle build or the honest verification gate. The gate status remains

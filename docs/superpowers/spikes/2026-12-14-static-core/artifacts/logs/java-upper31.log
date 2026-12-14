@@ -1,0 +1,73 @@
+CONTRACT edu.kit.quickheap.SpikeCore[edu.kit.quickheap.SpikeCore::upper31(long,[J)].JML normal_behavior operation contract.0
+OPEN-GOAL-COUNT 6
+GOAL 0 1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.2.1.1
+     moduloInt(moduloLong(  addJlong(mulJlong(state,\n                                            6364136223846793005),\n                                   1442695040888963407)\n                     ...
+     moduloInt(moduloLong(  addJlong(mulJlong(state,\n                                            6364136223846793005),\n                                   1442695040888963407)\n                     ...
+     addJlong(mulJlong(state, 6364136223846793005),\n            1442695040888963407)\n>= 0
+  wellFormed(heap)
+  inRangeLong(state)
+  stateOut.$created = TRUE
+  measuredByEmpty
+  inRangeInt(stateOut.length)
+  stateOut.length >= 1
+  ==> stateOut = null
+    addJlong(mulJlong(state, 6364136223846793005),\n           1442695040888963407)\n= 1442695040888963407 + state * 6364136223846793005
+
+GOAL 1 1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.2.1.1.1.1.1.1.1.1.1.1.1
+     moduloInt(moduloLong(  addJlong(mulJlong(state,\n                                            6364136223846793005),\n                                   1442695040888963407)\n                     ...
+     addJlong(mulJlong(state, 6364136223846793005),\n            1442695040888963407)\n>= 0
+  wellFormed(heap)
+  inRangeLong(state)
+  stateOut.$created = TRUE
+  measuredByEmpty
+  inRangeInt(stateOut.length)
+  stateOut.length >= 1
+  ==> stateOut = null
+
+GOAL 2 1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.2.1.1.1.1.1.1.1
+     moduloInt(moduloLong(  addJlong(mulJlong(state,\n                                            6364136223846793005),\n                                   1442695040888963407)\n                     ...
+     addJlong(mulJlong(state, 6364136223846793005),\n            1442695040888963407)\n>= 0
+  wellFormed(heap)
+  inRangeLong(state)
+  stateOut.$created = TRUE
+  measuredByEmpty
+  inRangeInt(stateOut.length)
+  stateOut.length >= 1
+  ==> stateOut = null
+
+GOAL 3 1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.2.1.1.1.1.1.1.1.1.1.1.1.2.1.1
+     moduloInt(addJlong(moduloLong(  addJlong(mulJlong(state,\n                                                     6364136223846793005),\n                                            1442695040888963...
+     moduloInt(addJlong(moduloLong(  addJlong(mulJlong(state,\n                                                     6364136223846793005),\n                                            1442695040888963...
+     addJlong(mulJlong(state, 6364136223846793005),\n            1442695040888963407)\n<= -1
+  wellFormed(heap)
+  inRangeLong(state)
+  stateOut.$created = TRUE
+  measuredByEmpty
+  inRangeInt(stateOut.length)
+  stateOut.length >= 1
+  ==> stateOut = null
+    addJlong(mulJlong(state, 6364136223846793005),\n           1442695040888963407)\n= 1442695040888963407 + state * 6364136223846793005
+
+GOAL 4 1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.2.1.1.1.1.1.1.1.1.1.2.1.1.1.1.1.1.1.1.1.1.1
+     moduloInt(addJlong(moduloLong(  addJlong(mulJlong(state,\n                                                     6364136223846793005),\n                                            1442695040888963...
+     addJlong(mulJlong(state, 6364136223846793005),\n            1442695040888963407)\n<= -1
+  wellFormed(heap)
+  inRangeLong(state)
+  stateOut.$created = TRUE
+  measuredByEmpty
+  inRangeInt(stateOut.length)
+  stateOut.length >= 1
+  ==> stateOut = null
+
+GOAL 5 1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.2.1.1.1.1.1.1.1.2.1.1.1.1.1.1.1
+     moduloInt(addJlong(moduloLong(  addJlong(mulJlong(state,\n                                                     6364136223846793005),\n                                            1442695040888963...
+     addJlong(mulJlong(state, 6364136223846793005),\n            1442695040888963407)\n<= -1
+  wellFormed(heap)
+  inRangeLong(state)
+  stateOut.$created = TRUE
+  measuredByEmpty
+  inRangeInt(stateOut.length)
+  stateOut.length >= 1
+  ==> stateOut = null
+
+KEY_RESULT {"version":1,"contract":"edu.kit.quickheap.SpikeCore[edu.kit.quickheap.SpikeCore::upper31(long,[J)].JML normal_behavior operation contract.0","status":"open","openGoals":6,"elapsedMs":840,"proofFile":null,"smtCalls":0,"smtProved":0,"errorMessage":null}

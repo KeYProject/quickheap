@@ -1,0 +1,3 @@
+CONTRACT edu.kit.quickheap.SpikeDiag[edu.kit.quickheap.SpikeDiag::readLong([J)].JML normal_behavior operation contract.0
+OPEN-GOAL-COUNT 0
+KEY_RESULT {"version":1,"contract":"edu.kit.quickheap.SpikeDiag[edu.kit.quickheap.SpikeDiag::readLong([J)].JML normal_behavior operation contract.0","status":"closed","openGoals":0,"elapsedMs":245,"proofFile":null,"smtCalls":0,"smtProved":0,"errorMessage":null}

@@ -1,0 +1,3 @@
+8	edu.kit.quickheap.SpikeDiag::pureMod	edu.kit.quickheap.SpikeDiag[edu.kit.quickheap.SpikeDiag::pureMod(long,int)].JML normal_behavior operation contract.0
+13	edu.kit.quickheap.SpikeDiag::writeLongRet	edu.kit.quickheap.SpikeDiag[edu.kit.quickheap.SpikeDiag::writeLongRet([J,long)].JML normal_behavior operation contract.0
+14	edu.kit.quickheap.SpikeDiag::writeNoPost	edu.kit.quickheap.SpikeDiag[edu.kit.quickheap.SpikeDiag::writeNoPost([J,int)].JML normal_behavior operation contract.0

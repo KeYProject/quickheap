@@ -1,0 +1,9 @@
+CONTRACT edu.kit.quickheap.SpikeDiag[edu.kit.quickheap.SpikeDiag::castOnly(long)].JML normal_behavior operation contract.0
+OPEN-GOAL-COUNT 1
+GOAL 0 1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1.1
+  javaUnsignedShiftRightLong(s, 33) <= -1
+  wellFormed(heap)
+  measuredByEmpty
+  ==>
+
+KEY_RESULT {"version":1,"contract":"edu.kit.quickheap.SpikeDiag[edu.kit.quickheap.SpikeDiag::castOnly(long)].JML normal_behavior operation contract.0","status":"open","openGoals":1,"elapsedMs":256,"proofFile":null,"smtCalls":0,"smtProved":0,"errorMessage":null}
