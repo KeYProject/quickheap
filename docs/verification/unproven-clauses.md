@@ -471,9 +471,11 @@ support for `\sum` congruence over replaced arrays and for anonymous-heap identi
    one-step `size`/count forms; what remains is prefix, other-`lens` and their interaction with
    `bsum`, i.e. the `b2 != b` sum regions. A one-step split over `b2 != b` (not over `b`) is the
    missing shape.
-3. **`growBucketArray` is the right functional target** if a *closed* element-moving row is
-   wanted: 16 goals, all clauses cited, and closing it removes the modular-grow hypothesis that
-   `appendToBucket` and `push` both depend on.
+3. **`growBucketArray` would be the right functional target** if a *closed* element-moving row is
+   wanted: 16 goals, 5 distinct shapes, and closing it would remove the modular-grow hypothesis
+   that `appendToBucket` and `push` depend on. Caveat from §7: 201 of its disjuncts are
+   array-identity side conditions, and asserting them explicitly is measured worse (16 → 17), so
+   this row needs engine support for post-allocation array identity before it can close.
 4. **`partition` needs its own kept/moved split lemma**; `splitCountAt` does not apply.
 5. **`pop`/`drainBottom` need specification work first** (minimum, occurrence, one-per-pop) before
    any closure claim means anything.
