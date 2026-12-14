@@ -1,0 +1,8 @@
+edu.kit.quickheap.SpikeCore::append	exit=1	status=open	goals=223	ms=78246
+edu.kit.quickheap.SpikeCore::classify	exit=1	status=open	goals=8	ms=1587
+edu.kit.quickheap.SpikeCore::grown	exit=0	status=closed	goals=0	ms=1738
+edu.kit.quickheap.SpikeCore::partition	exit=1	status=open	goals=1228	ms=113799
+edu.kit.quickheap.SpikeCore::randomIndex	exit=1	status=open	goals=2	ms=459
+edu.kit.quickheap.SpikeCore::upper31	exit=1	status=open	goals=2	ms=420
+edu.kit.quickheap.SpikeCore::wholeHeapSnapshot	exit=2	status=timed_out	goals=636	ms=120034
+edu.kit.quickheap.SpikeCore::writeOut	exit=0	status=closed	goals=0	ms=241
