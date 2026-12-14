@@ -8,9 +8,9 @@ Williams, ESA 2026, arXiv:2604.25681; derived from the QuickHeap of Navarro &amp
 The code is written for Java 11, uses only primitives and plain arrays (no generics, lambdas, or
 library collections), and is annotated with **JML specifications** so its functional correctness
 can be checked with the **KeY** interactive theorem prover. **The verification is partial:
-7 of 14 heap contracts and the `splitSizeAt` lemma are closed (8 of 15 gate rows)** (both
-constructors, `size`, `isEmpty`, `growPivotCapacity`, `growBucketCapacity`, `randomIndex`, and
-`splitSizeAt`). **No element-moving contract is closed**: `push`,
+7 of 14 heap contracts and the `splitSizeAt`/`splitCountAt` lemmas are closed (9 of 16 gate
+rows)** (both constructors, `size`, `isEmpty`, `growPivotCapacity`, `growBucketCapacity`,
+`randomIndex`, and the two split lemmas). **No element-moving contract is closed**: `push`,
 `appendToBucket`, `partition`, `growBucketArray`, `drainBottom`, and `pop` are open. In
 particular, `pop`'s current contract only states `size_ == \old(size_) - 1` (and that proof is
 open); it does not specify that the returned value is a minimum or that exactly one occurrence was
@@ -55,7 +55,7 @@ The build uses **JUnit 6.1.3** and **JaCoCo 0.8.12**. `./gradlew check` enforces
 coverage of the production code (no exclusions, threshold `COVEREDRATIO = 1.0` for `BRANCH`).
 
 CI (`.gitlab-ci.yml`) runs `./gradlew check` as a **blocking** `test` job and the KeY gate as a
-**non-blocking** `verify` job while the gate is still red (8/15 gate rows; 7/14 heap contracts).
+**non-blocking** `verify` job while the gate is still red (9/16 gate rows; 7/14 heap contracts).
 Flip `allow_failure` on `verify`
 once every contract in `verify/contracts.list` is closed.
 
@@ -71,7 +71,7 @@ bash verify/verify.sh                       # honest matrix, 150k steps / 120 s 
 KEY_MAX_STEPS=150000 KEY_GUARD_S=120 bash verify/verify.sh   # same run, spelled out explicitly
 ```
 
-The script exits non-zero while any contract is open (currently 8/15 gate rows closed), so a failing run is
+The script exits non-zero while any contract is open (currently 9/16 gate rows closed), so a failing run is
 the expected outcome today. Only its `KEY_RESULT` lines and exit status are authoritative;
 timings and residual goal counts quoted in prose are samples and vary by machine, engine build,
 step budget, and timeout.
@@ -81,6 +81,9 @@ step budget, and timeout.
 * [`docs/jml-specification.md`](docs/jml-specification.md) — report explaining the JML
   specification (class invariant conjunct by conjunct, every method contract, loop invariants,
   frames, and the remaining obligation families).
+* [`docs/verification/unproven-clauses.md`](docs/verification/unproven-clauses.md) — per-method
+  audit of what is **not** machine-proved: separates normal-form branch hypotheses from genuinely
+  unproven functional clauses, and lists the clauses the contracts do not state at all.
 * [`docs/keY-interface-requirements.md`](docs/keY-interface-requirements.md) — the KeY headless
   interface spec `key-cli` implements.
 * [`verify/goalviewer/GoalViewer.java`](verify/goalviewer/GoalViewer.java) / `verify/smtprobe`
@@ -92,14 +95,14 @@ step budget, and timeout.
 This table is the **status of record**; [`verify/README.md`](verify/README.md) carries the
 supporting evidence, settings findings, and residual analysis. Every contract is proved fresh
 through KeY's `Proof.closed()` gate with the in-repo `key-cli` (KeY 3.1.0-dev; default
-`KEY_MAX_STEPS=150000`, 120 s per-contract timeout). **8 of 15 gate rows are closed: the 7 heap
-rows below plus the `splitSizeAt` lemma.** Rows are proven by canonical contract name as listed in
+`KEY_MAX_STEPS=150000`, 120 s per-contract timeout). **9 of 16 gate rows are closed: the 7 heap
+rows below plus the `splitSizeAt` and `splitCountAt` lemmas.** Rows are proven by canonical contract name as listed in
 [`verify/contracts.list`](verify/contracts.list).
 
 A 2026-12-14 static-core verification spike intended to raise this number was a **no-go**: static
 methods still left array-parameter null goals, the `bsum`/snapshot family did not close, and the
 arithmetic facts did not close without the custom trusted layer. The **heap status remains 7/14**;
-the later `splitSizeAt` lemma brings the gate to **8/15**; see
+the later `splitSizeAt`/`splitCountAt` lemmas bring the gate to **9/16**; see
 [`docs/superpowers/specs/2026-12-14-static-core-spike-result.md`](docs/superpowers/specs/2026-12-14-static-core-spike-result.md).
 
 | Contract | Status |
@@ -111,7 +114,8 @@ the later `splitSizeAt` lemma brings the gate to **8/15**; see
 | `growPivotCapacity()` | ✅ closed |
 | `growBucketCapacity()` | ✅ closed |
 | `randomIndex(int)` | ✅ closed (needs the documented arithmetic lemma layer) |
-| `splitSizeAt(int)` (verification lemma) | ✅ closed (one-step `bsum` split; used by `appendToBucket`) |
+| `splitSizeAt(int)` (verification lemma) | ✅ closed (one-step `bsum` size split; used by `appendToBucket`) |
+| `splitCountAt(int)` (verification lemma) | ✅ closed (one-step `bsum` multiset-count split; used by `appendToBucket`) |
 | `classify(int)` | ❌ open |
 | `push(int)` | ❌ open |
 | `appendToBucket(int,int)` | ❌ open |

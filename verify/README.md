@@ -4,21 +4,26 @@
 
 The authoritative contract table is
 [`README.md` → Verification status](../README.md#verification-status-authoritative-2026-12-14):
-**8 of 15 gate rows (7/14 heap contracts plus the `splitSizeAt` lemma)**. This file is the supporting evidence: CLI reference, settings
+**9 of 16 gate rows (7/14 heap contracts plus the `splitSizeAt` and `splitCountAt` lemmas)**. This file is the supporting evidence: CLI reference, settings
 findings, per-contract residual analysis, and recorded KeY limitations. It deliberately does not
 keep a second status table.
 
 **Static-core spike (2026-12-14): NO-GO.** The static-core refactor was stopped at its Task 0
 spike: the static methods left only the normal-form null disjunctions (not functional goals), but
 the `bsum`/snapshot family did not close and the arithmetic facts did not close without the custom
-trusted layer. It did not change the 7/14 heap status; the later `splitSizeAt` lemma brings the
-gate to 8/15. See
+trusted layer. It did not change the 7/14 heap status; the later `splitSizeAt`/`splitCountAt`
+lemmas bring the gate to 9/16. See
 [`docs/superpowers/specs/2026-12-14-static-core-spike-result.md`](../docs/superpowers/specs/2026-12-14-static-core-spike-result.md).
 
 **Normal-form reading (2026-12-14).** The `==> field = null` disjunctions in `classify`/`pop` are
 the **normal form of the assumed branch hypothesis** `field != null`; they are assumed, not
 functional proof obligations. The gate still reports them open mechanically; the functional gaps
 are the `\sum`/array-content rows. This supersedes the earlier "diagnostic, not proof" wording.
+
+**Per-method audit of what is not proved:**
+[`docs/verification/unproven-clauses.md`](../docs/verification/unproven-clauses.md) quotes every
+postcondition and invariant conjunct of every row and labels it PROVED, NORMAL FORM, FUNCTIONAL,
+or NOT SPECIFIED. That file is the reference for "what does 9/16 actually mean".
 
 **Counts and timings below are samples, not status.** Residual goal counts depend on the KeY
 build, the `\settings` profile, `KEY_MAX_STEPS`, and `KEY_GUARD_S`; the same contract has been

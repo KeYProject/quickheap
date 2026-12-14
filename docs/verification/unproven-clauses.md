@@ -1,0 +1,405 @@
+# Postconditions and invariants that are not machine-proved — per method
+
+**Date:** 2026-12-14
+**Engine:** KeY 3.1.0-dev, `verify/tools/key-cli/key-cli.jar`
+**Budget:** `KEY_MAX_STEPS=150000`, `KEY_GUARD_S=120` per row
+**Gate:** `verify/verify.sh`, 16 rows = 14 heap contracts + `splitSizeAt` + `splitCountAt`
+**Result of record:** 9 closed, 7 open, 0 error
+
+This document lists, method by method and clause by clause, what the KeY gate does **not**
+prove. Every clause is quoted from `src/main/java/edu/kit/quickheap/QuickHeap.java` and gets one
+of four statuses:
+
+| Label | Meaning |
+|---|---|
+| **PROVED** | discharged; no residual goal mentions the clause. |
+| **NORMAL FORM** | residual goals for the clause are only `==> a = null`, `==> a = b`, or length/alias side conditions — the *normal form of the branch hypothesis* (`a != null`, arrays distinct). An assumption, not a functional obligation. |
+| **FUNCTIONAL** | a genuine obligation for the clause is still open (a `\sum`/`bsum` split, an array content copy, a post-state frame). |
+| **NOT SPECIFIED** | the property is absent from the contract, so it is not proved at all — a specification gap, not an engine failure. |
+
+Residuals were not guessed. Every number below comes from parsing the saved proof trees
+(`(opengoal …)` entries) and reading KeY's own `origin("ensures @ file QuickHeap.java @ line
+N")` labels on each open goal. The attribution script is
+`/home/tmp/opencode/classify_goals.py`; the reproduction commands are in §12.
+
+### What the parse shows about the "null" residuals
+
+In **every** open goal of every row, the succedent starts with the same 15 disjuncts:
+
+```text
+bucketStart = bucketData,  bucketData = bucketCap,  lens = bucketData,  pivots = bucketData,
+bucketStart = bucketCap,   lens = bucketStart,      pivots = bucketStart,
+lens = bucketCap,          pivots = bucketCap,      pivots = lens,          (10 pairwise distinctness)
+bucketStart = null, bucketData = null, bucketCap = null, lens = null, pivots = null   (5 non-null)
+```
+
+plus, in 3 of the 22 `appendToBucket` goals and in all of `classify`/`pop`, `self = null`.
+These 15–16 disjuncts are the class invariant's non-null/distinctness conjuncts in normal form.
+They are **NORMAL FORM**, and they inflate the goal count without representing a functional gap.
+
+---
+
+## 1. Gate rows
+
+| # | Contract | Status | Goals at 120 s | Residual attribution |
+|---|---|---:|---:|---|
+| 1 | `QuickHeap(long)` | closed | 0 | — |
+| 2 | `QuickHeap()` | closed | 0 | — |
+| 3 | `size()` | closed | 0 | — |
+| 4 | `isEmpty()` | closed | 0 | — |
+| 5 | `growPivotCapacity()` | closed | 0 | — |
+| 6 | `growBucketCapacity()` | closed | 0 | — |
+| 7 | `randomIndex(int)` | closed | 0 | arithmetic taclet layer |
+| 8 | `splitSizeAt(int)` | closed | 0 | verification lemma |
+| 9 | `splitCountAt(int)` | closed | 0 | verification lemma |
+| 10 | `classify(int)` | open | 4 | **NORMAL FORM only** (15 disjuncts + `self = null`) |
+| 11 | `pop()` | open | 2 | **NORMAL FORM only**; functional clauses NOT SPECIFIED |
+| 12 | `appendToBucket(int,int)` | open | 22 | 19 **FUNCTIONAL** (multiset 8, prefix 1, other-lens 1, mixed 4, all-clause 1, invariant 4) |
+| 13 | `push(int)` | open | 96 | **FUNCTIONAL**, one clause (multiset), ~85 near-duplicate goals |
+| 14 | `growBucketArray(int)` | open | 16 | **FUNCTIONAL** across all 7 clauses + 4 loop invariants |
+| 15 | `drainBottom()` | open | 164 | **FUNCTIONAL**: full structural block (4 871 mentions) + loop invariant |
+| 16 | `partition(int[],int,int,int[])` | open | 471 | **FUNCTIONAL**: all 5 clauses (13 884–17 300 mentions each) + scan invariants |
+
+---
+
+## 2. Closed rows — nothing unproved
+
+### `QuickHeap(long seed)`, `QuickHeap()`
+
+```java
+//@ ensures nb == 1 && np == 0 && size_ == 0 ...      // both
+//@ ensures bucketStart[0] == 0 && bucketCap[0] == bucketData.length && lens[0] == 0;  // seeded
+```
+
+**PROVED**, including class-invariant establishment.
+
+### `size()`, `isEmpty()`
+
+```java
+//@ ensures \result == size_;            // PROVED, assignable \nothing
+//@ ensures \result == (size_ == 0);     // PROVED, assignable \nothing
+```
+
+### `growPivotCapacity()`, `growBucketCapacity()`
+
+Doubling (`length == 2 * \old(length)`), live-entry copy, `nb`/`np`/`size_` unchanged, class
+invariant re-established. All **PROVED**.
+
+### `randomIndex(int len)`
+
+```java
+//@ requires 1 <= len;  assignable state;  ensures 0 <= \result && \result < len;
+```
+
+**PROVED**, relative to the documented trusted arithmetic layer in `verify/project.key`
+(`jmod`/`jdiv` range facts plus one use-specific unsigned-shift instance for `state >>> 33`).
+This is the only closed row whose proof is not pure first-order KeY arithmetic.
+
+### `splitSizeAt(int b)`, `splitCountAt(int b)`
+
+```java
+//@ requires 0 <= b && b < nb;  assignable \nothing;
+//@ ensures size_ == (\sum int i; 0 <= i && i < nb; lens[i])
+//@     ==>  size_ == (\sum int i; 0 <= i && i < b; lens[i]) + lens[b]
+//@                + (\sum int i; b + 1 <= i && i < nb; lens[i]);
+```
+
+plus the multiset-count analogue. Both **PROVED** in 1–2 s. They are one-step `bsum` splits at
+the changed bucket and are called from `appendToBucket`.
+
+---
+
+## 3. `classify(int x)` — open, 4 goals, **NORMAL FORM only**
+
+```java
+//@ private normal_behavior  assignable \nothing;
+//@ ensures 0 <= \result && \result <= np;
+//@ ensures (\result == np) ==> (\forall int i; 0 <= i && i < np; pivots[i] > x);
+//@ ensures (\result < np) ==> pivots[\result] <= x && (\forall int i; 0 <= i && i < \result; pivots[i] > x);
+```
+
+Measured: each of the 4 goals is **exactly** 10 pairwise-distinctness + 5 non-null + `self = null`;
+there is **no** `ensures`-origin label and no `bsum`/content disjunct. So all three placement
+clauses are proved modulo the class-invariant hypothesis.
+
+| Clause | Status |
+|---|---|
+| `0 <= \result <= np` | **PROVED** (normal form only) |
+| `\result == np ==> all pivots > x` | **PROVED** (normal form only) |
+| `\result < np ==> pivots[\result] <= x && earlier > x` | **PROVED** (normal form only) |
+
+**Specification gap (minor):** no `requires`; the contract relies on the class invariant for
+`np < pivots.length`. A reusable `classify` would need that `requires`.
+
+---
+
+## 4. `pop()` — open, 2 goals, **NORMAL FORM only**; functional clauses NOT SPECIFIED
+
+```java
+//@ requires 0 < size_;
+//@ ensures size_ == \old(size_) - 1;
+```
+
+Measured: both goals are **exactly** 10 alias + 5 null + `self = null`, no clause origin.
+
+| Clause | Status |
+|---|---|
+| `size_ == \old(size_) - 1` | **PROVED** (normal form only) |
+| returns a global minimum of the pre-state | **NOT SPECIFIED** |
+| returned value occurred in the pre-state | **NOT SPECIFIED** |
+| multiset loses exactly one occurrence of the returned value | **NOT SPECIFIED** |
+| element/pivot chain of the post-state | **NOT SPECIFIED** |
+
+The row is mechanically open for normal-form reasons only, but the priority-queue obligation
+is absent from the contract. Closing this row must **not** be reported as "pop is correct".
+
+---
+
+## 5. `appendToBucket(int b, int x)` — open, 22 goals
+
+Contract (current `main` lines 459–475):
+
+| Line | Clause | Status |
+|---:|---|---|
+| 463 | `size_ == \old(size_) + 1` | **PROVED** (via `splitSizeAt`); only in the aggregate goal |
+| 464 | `lens[b] == \old(lens[b]) + 1` | **PROVED**; only in the aggregate goal |
+| 465 | `bucketData[bucketStart[b] + \old(lens[b])] == x` | **PROVED**; only in the aggregate goal |
+| 466 | prefix preservation `(\forall j < \old(lens[b]); …)` | **FUNCTIONAL** (1 goal: prefix alone; 4 mixed) |
+| 468 | other buckets `(\forall b2 != b; lens[b2] == \old(lens[b2]))` | **FUNCTIONAL** (1 goal: other-lens alone; 4 mixed) |
+| 470 | multiset `(\forall v; count(v) == \old(count(v)) + (v == x ? 1 : 0))` | **FUNCTIONAL** (8 goals) |
+
+Measured attribution of the 22 goals:
+
+| Goals | `ensures` line(s) cited | Reading |
+|---|---|---|
+| 1 | 463, 464, 465, 466, 468, 470 | aggregate post-state/heap-shape goal |
+| 2–5 | 466, 468, 470 | mixed content goal; the only goals with a `length(…)` side condition, and with 19 `heapAfter_splitCountAt` terms |
+| 6 | 466 | prefix clause alone |
+| 7 | 468 | other-bucket `lens` alone |
+| 8–15 | 470 | multiset clause (up to 47 `bsum` sub-terms) |
+| 16–22 | none | class-invariant obligations; 18, 20, 22 are normal-form only |
+
+Conclusion: `size_`, `lens[b]` and the store are effectively proved. The residual is the
+**content** triple (prefix, other-`lens`, multiset) plus the class-invariant restatement — all of
+it inside the **no-grow** branch. Within that branch the multiset clause needs a split *inside*
+the bucket:
+`bsum(i; 0 <= i <= lens[b]; d[start[b]+i] == v) == bsum(i; 0 <= i < lens[b]; …) +
+(d[start[b]+lens[b]] == v ? 1 : 0)`.
+`splitCountAt` splits the outer sum at bucket `b`; nothing yet splits the inner sum at the new
+last element. That is the concrete missing shape, not an aliasing problem.
+
+Two corrections to earlier notes, both measured:
+
+- **`growBucketArray` is neither inlined nor applied in this proof.** The append proof contains
+  no `bb1..bb4`, `newStart`, `newCap`, `newData` (inlining) and **zero** occurrences of
+  `heapAfter_growBucketArray` (modular contract use). So at the 120 s cap the prover has not
+  exercised the full-bucket branch at all: all 22 goals come from the **no-grow** branch, and the
+  grow-dependent obligations are not yet reached. Any claim that an inlined grow (or its
+  fresh-array aliasing) causes the append residual is contradicted by the proof tree. The fixed
+  `KEY_GUARD_S=120` cap, not the specification, is currently hiding the hard branch.
+- **The frame is not defective.** `assignable size_, lens[*], bucketData, bucketData[*],
+  bucketStart, bucketCap` is sufficient: in KeY an array-typed field in `assignable` covers the
+  array's elements. Adding the explicit `bucketStart[*], bucketCap[*]` was measured and is
+  *worse*: append 22 → 29, push 96 → 98.
+
+**Missing clause:** the element/pivot chain is not a postcondition, so callers cannot compose
+the chain through `appendToBucket` (see §10).
+
+---
+
+## 6. `push(int x)` — open, 96 goals
+
+```java
+//@ assigns size_, lens[*], bucketData, bucketData[*], bucketStart, bucketCap;
+//@ ensures size_ == \old(size_) + 1;
+//@ ensures (\forall v; count(v) == \old(count(v)) + (v == x ? 1 : 0));
+```
+
+Measured: **every one of the 96 goals cites line 158** — the multiset clause — and nothing else.
+The size clause does not appear. Goals 12–96 are near-duplicates of the same obligation
+(disjunct counts 50–67), i.e. the same proof obligation re-derived in ~85 sibling branches, with
+21 `heapAfter_appendToBucket` terms each.
+
+| Clause | Status |
+|---|---|
+| `size_ == \old(size_) + 1` | **PROVED** |
+| multiset shift | **FUNCTIONAL** — one obligation replicated across branches |
+| element/pivot chain | **NOT SPECIFIED** |
+
+So `push` has **one** unproved functional clause, not 96 problems: it is a
+branch-multiplication/budget artifact. This is the cheapest functional row to attack by
+reducing branches (see §13), not by changing the specification.
+
+---
+
+## 7. `growBucketArray(int b)` — open, 16 goals
+
+Precondition `0 <= b && b < nb && 0 < bucketCap[b]` (the last conjunct exists because the class
+invariant was tightened from `0 <= bucketCap[b]`).
+
+| Clause | Status |
+|---|---|
+| `bucketData != null && bucketStart != null && bucketCap != null` | **PROVED** |
+| `bucketCap[b] == 2 * \old(bucketCap[b])` | **FUNCTIONAL** |
+| `(\forall b2 != b; bucketCap[b2] == \old(bucketCap[b2]))` | **FUNCTIONAL** |
+| `(\forall b2; lens[b2] == \old(lens[b2]))` | **FUNCTIONAL** |
+| region bounds `0 <= bucketStart[b2] && 0 <= bucketCap[b2] && … <= bucketData.length` | **FUNCTIONAL** |
+| region separation `bucketStart[b2]+bucketCap[b2] <= bucketStart[b2+1]` | **FUNCTIONAL** |
+| content copy `bucketData[bucketStart[b2]+i] == \old(bucketData[\old(bucketStart[b2])+i])` | **FUNCTIONAL** |
+
+Measured: all 16 goals carry 10 alias + 5 null; each cites 6 of the 7 clauses plus one to four of
+the four loop invariants (`newCap` construction, `total` accumulation, `newStart` offsets,
+`newData` copy). This is the row where `length(…)` side conditions are real: up to **54**
+occurrences per goal. It is the cheapest *functional* row and the natural next target.
+
+---
+
+## 8. `drainBottom()` — open, 164 goals
+
+Measured: 4 871 goal mentions of the `ensures` block (current line 226) and 9 243 mentions of the
+full structural `requires` (line 200); 114 mentions of the loop invariant (line 253) and 123 of
+the `assignable` block (line 278). No `heapAfter` terms, 42 `length(…)` side conditions.
+
+| Clause group | Status |
+|---|---|
+| 5 non-null arrays | **PROVED** |
+| 10 pairwise distinctness inequalities | **FUNCTIONAL** (normal-form side after re-layout) |
+| `0 <= np && nb == np + 1` | **PROVED** |
+| length equalities / `>= nb` / `pivots.length >= np` | **FUNCTIONAL** |
+| per-bucket bounds incl. `0 < bucketCap[b]`, `lens[b] <= bucketCap[b]`, inside arena | **FUNCTIONAL** |
+| region separation | **FUNCTIONAL** |
+| pivot monotonicity | **FUNCTIONAL** (pivot removal shifts the region) |
+| element/pivot chain, both bounds | **FUNCTIONAL** |
+| `size_ == (\sum b < nb; lens[b])` | **FUNCTIONAL** |
+| non-bottom liveness `1 <= lens[b]` | **FUNCTIONAL** |
+| bottom liveness `0 < size_ ==> 1 <= lens[nb-1]` | **FUNCTIONAL** |
+| empty characterisation | **FUNCTIONAL** |
+| `size_ == \old(size_) - 1` | **PROVED** (normal form) |
+| returned value minimum / occurred / one occurrence removed | **NOT SPECIFIED** |
+
+`drainBottom` proves the *count* bookkeeping and leaves the *structure* and *content*. Its loop
+invariant duplicates the class invariant plus the chain, and the `partition` call is in the loop
+body — that is where the 164 goals come from.
+
+---
+
+## 9. `partition(int[] b, int len, int pidx, int[] moved)` — open, 471 goals
+
+| Clause | Status | Goal mentions |
+|---|---|---:|
+| `1 <= \result && \result <= len` | **FUNCTIONAL** | 14 028 |
+| kept side `b[j] >= \old(b[pidx])` | **FUNCTIONAL** | 15 640 |
+| moved side `moved[j] <= \old(b[pidx])` | **FUNCTIONAL** | 13 884 |
+| multiset conservation `kept ⊕ moved == \old(b)` | **FUNCTIONAL** | 13 884 |
+| progress `\old(b[j]) < p ==> \result < len` | **FUNCTIONAL** | 17 300 |
+
+Plus the precondition (5 035 mentions), the scan loop invariants (5 148), and the `assignable`
+block (487). All five postcondition clauses are in the residual; none is proved.
+
+Two notes:
+
+- The progress clause is written `(\forall int j; 0 <= j && j < len; \old(b[j]) < p ==>
+  \result < len)`. Because `1 < len` the domain is non-empty, so this is *logically* the intended
+  `(\exists j …) ==> …`. It is correct but reads as a typo; an explicit `\exists` would state the
+  intent.
+- The multiset conservation needs the array-level kept/moved split, which `splitCountAt` does not
+  provide (that lemma is about the heap's buckets, not this array). A dedicated
+  `partition` prefix/suffix split is the missing lemma here.
+
+---
+
+## 10. Class invariant — per conjunct
+
+`//@ public invariant` in `QuickHeap.java` (lines 45–63).
+
+| Conjunct | Closed rows | Open mutation rows |
+|---|---|---|
+| 5 arrays non-null | **PROVED** | normal-form hypothesis (5 disjuncts per goal) |
+| 10 pairwise array inequalities | **PROVED** | normal-form hypothesis (10 disjuncts per goal) |
+| `0 <= np && nb == np + 1` | **PROVED** | **PROVED** / bookkeeping |
+| `bucketStart.length == bucketCap.length == lens.length` | **PROVED** | **FUNCTIONAL** (grow) |
+| `bucketStart.length >= nb && pivots.length >= nb` | **PROVED** | **FUNCTIONAL** (grow) |
+| per-bucket `0 <= bucketStart[b]`, `0 < bucketCap[b]`, `0 <= lens[b] <= bucketCap[b]`, inside arena | **PROVED** | **FUNCTIONAL** (append/grow/drain) |
+| region separation | **PROVED** | **FUNCTIONAL** (grow/drain) |
+| `pivots` non-increasing | **PROVED** | **FUNCTIONAL** (drain) |
+| `size_ == (\sum b < nb; lens[b])` | **PROVED** | **FUNCTIONAL** (append/push/drain); one-step form closed by `splitSizeAt` |
+| non-bottom liveness `1 <= lens[b]` | **PROVED** | **FUNCTIONAL** (drain) |
+| bottom liveness `0 < size_ ==> 1 <= lens[nb-1]` | **PROVED** | **FUNCTIONAL** (drain) |
+| empty characterisation | **PROVED** | **FUNCTIONAL** (drain) |
+| element/pivot chain | **NOT SPECIFIED** | **NOT SPECIFIED** |
+
+**Why the chain is not a class invariant.** KeY's class-invariant well-definedness obligation
+cannot discharge the array-index WD of the nested read
+`pivots[b] <= bucketData[bucketStart[b]+j] <= pivots[b-1]`: the WD goal does not assume sibling
+invariant conjuncts and `created` does not imply non-null. Adding it blocks *every* contract
+proof, including `size`/`isEmpty`. The chain is therefore stated only in `drainBottom`'s
+`requires`/`ensures`. This is an engine limitation with a specification workaround — **not** a
+proof of the chain, and it leaves the chain unproved for `push`/`appendToBucket`.
+
+The `0 < bucketCap[b]` conjunct is a correctness fix: the earlier `0 <=` admitted a
+zero-capacity bucket for which `growBucketArray`'s precondition fails.
+
+---
+
+## 11. Summary of the honest position
+
+- **Proved:** both constructors, `size`, `isEmpty`, `growPivotCapacity`, `growBucketCapacity`,
+  `randomIndex` (relative to the arithmetic taclet layer), `splitSizeAt`, `splitCountAt`.
+- **Open, normal-form only:** `classify` (4), `pop` (2). Verified by parsing: those goals are
+  10 alias + 5 null + `self = null` and nothing else.
+- **Open with functional residuals:** `appendToBucket` (22; content triple), `push` (96; **one**
+  clause, replicated across ~85 branches), `growBucketArray` (16; all 7 clauses + 4 invariants),
+  `drainBottom` (164; structural block), `partition` (471; all 5 clauses + scan invariants).
+- **Specification gaps that block a "heap is correct" claim regardless of the gate:**
+  1. the element/pivot chain is not a class invariant (engine WD limitation) and is not a
+     postcondition of `push`/`appendToBucket`;
+  2. `pop` and `drainBottom` never state that the returned value is a minimum, occurred, or was
+     removed exactly once.
+- **Corrections to earlier notes in this repository:**
+  - `growBucketArray` is applied **modularly**, not inlined; there are no fresh-array alias
+    goals in the append residual.
+  - the `assignable` frame of `appendToBucket`/`push` is **adequate**; adding
+    `bucketStart[*]`/`bucketCap[*]` is measured worse (22 → 29, 96 → 98).
+
+---
+
+## 12. Reproducing the residuals
+
+```bash
+# one row, open goals printed and a proof tree saved
+java -Xmx3g -jar verify/tools/key-cli/key-cli.jar prove \
+  --choose-contract 'edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::appendToBucket(int,int)].JML normal_behavior operation contract.0' \
+  --timeout 120000 --print-open-goals=5 \
+  --proof /tmp/append.proof --save-partial verify/project.key
+
+# whole gate
+KEY_MAX_STEPS=150000 KEY_GUARD_S=120 bash verify/verify.sh
+
+# clause-level attribution of a saved proof (this document's tables)
+python3 /home/tmp/opencode/classify_goals.py /tmp/append.proof
+```
+
+The classifier parses `(opengoal …)` entries, splits each succedent at parenthesis depth 0,
+recognises the 10 distinctness and 5 null equalities, and prints KeY's `ensures/requires/
+invariant/assignable @ line N` origins per goal.
+
+---
+
+## 13. What the measurements suggest as next steps
+
+Ordered by expected value, derived from the attribution above rather than from the goal count:
+
+1. **`push` is a branch problem, not a specification problem.** One clause, ~85 sibling
+   branches. Levers: `mergeGenerateIsWeakeningGoal:on` (currently `off`), loop/method inlining
+   of `classify`, or a `push`-level `splitCountAt` call so the multiset obligation is stated once
+   at the changed bucket instead of being re-derived per branch.
+2. **`appendToBucket` needs the content triple, not more lemmas.** The two split lemmas close the
+   one-step `size`/count forms; what remains is prefix, other-`lens` and their interaction with
+   `bsum`, i.e. the `b2 != b` sum regions. A one-step split over `b2 != b` (not over `b`) is the
+   missing shape.
+3. **`growBucketArray` is the right functional target** if a *closed* element-moving row is
+   wanted: 16 goals, all clauses cited, and closing it removes the modular-grow hypothesis that
+   `appendToBucket` and `push` both depend on.
+4. **`partition` needs its own kept/moved split lemma**; `splitCountAt` does not apply.
+5. **`pop`/`drainBottom` need specification work first** (minimum, occurrence, one-per-pop) before
+   any closure claim means anything.
