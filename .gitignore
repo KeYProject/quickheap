@@ -35,3 +35,8 @@ verify/goalviewer/GoalViewer.class
 # settings sweep output
 verify/.sweep.csv
 verify/smtprobe/*.class
+
+# KeY patch workspace: local source checkout, not committed
+key-patch/key/
+key-patch/**/build/
+key-patch/**/.gradle/
