@@ -1,5 +1,11 @@
 # Static-Core KeY Verification Implementation Plan
 
+> **Stopped at Task 0 (2026-12-14): the static-core spike was a NO-GO.** Tasks 1–9 were not
+> started; this plan is not being executed. See
+> [`../specs/2026-12-14-static-core-spike-result.md`](../specs/2026-12-14-static-core-spike-result.md).
+> The current `main` branch has also moved on (JUnit 6 + JaCoCo + 90 tests); where this plan says
+> “22 tests” or “JUnit 5”, read the current main status.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Move the QuickHeap algorithm into static `QuickHeapCore` methods, complete the public contracts (chain + `pop` minimum/present/multiset), and close every contract in `verify/contracts.list` under the honest `key-cli` gate — with no custom trusted taclets in the final gate.

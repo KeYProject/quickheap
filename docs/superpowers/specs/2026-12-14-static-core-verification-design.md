@@ -1,7 +1,8 @@
 # Static-Core KeY Verification — Design
 
 **Date:** 2026-12-14
-**Status:** Proposed (approach chosen: static core + thin instance facade; spike gate before full refactor)
+**Status:** **Stopped at Task 0 (2026-12-14): the static-core spike was a NO-GO.** Tasks 1–9 were not
+started. See [`2026-12-14-static-core-spike-result.md`](2026-12-14-static-core-spike-result.md).
 **Supersedes:** the verification-architecture portions of `2026-11-11-quickheap-design.md`
 **Owner:** agent, with human approval at this document
 

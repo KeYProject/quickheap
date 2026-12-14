@@ -93,6 +93,12 @@ through KeY's `Proof.closed()` gate with the in-repo `key-cli` (KeY 3.1.0-dev; d
 `KEY_MAX_STEPS=150000`, 120 s per-contract timeout). **7 of 14 are closed.** Rows are proven by
 canonical contract name as listed in [`verify/contracts.list`](verify/contracts.list).
 
+A 2026-12-14 static-core verification spike intended to raise this number was a **no-go**: static
+methods still left array-parameter null goals, the `bsum`/snapshot family did not close, and the
+arithmetic facts did not close without the custom trusted layer. The status therefore remains
+**7/14**; see
+[`docs/superpowers/specs/2026-12-14-static-core-spike-result.md`](docs/superpowers/specs/2026-12-14-static-core-spike-result.md).
+
 | Contract | Status |
 |----------|--------|
 | `QuickHeap(long)` (seeded constructor) | ✅ closed |

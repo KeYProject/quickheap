@@ -8,6 +8,12 @@ The authoritative contract table is
 findings, per-contract residual analysis, and recorded KeY limitations. It deliberately does not
 keep a second status table.
 
+**Static-core spike (2026-12-14): NO-GO.** The static-core refactor was stopped at its Task 0
+spike: static methods still left array-parameter null goals, the `bsum`/snapshot family did not
+close, and the arithmetic facts did not close without the custom trusted layer. It did not change
+the 7/14 status; see
+[`docs/superpowers/specs/2026-12-14-static-core-spike-result.md`](../docs/superpowers/specs/2026-12-14-static-core-spike-result.md).
+
 **Counts and timings below are samples, not status.** Residual goal counts depend on the KeY
 build, the `\settings` profile, `KEY_MAX_STEPS`, and `KEY_GUARD_S`; the same contract has been
 observed at different counts in different runs (for example `classify` at 4 and 32,
