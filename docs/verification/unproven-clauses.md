@@ -56,7 +56,7 @@ They are **NORMAL FORM**, and they inflate the goal count without representing a
 | 11 | `pop()` | open | 2 | **NORMAL FORM only**; functional clauses NOT SPECIFIED |
 | 12 | `appendToBucket(int,int)` | open | 22 | 19 **FUNCTIONAL** (multiset 8, prefix 1, other-lens 1, mixed 4, all-clause 1, invariant 4) |
 | 13 | `push(int)` | open | 96 | **FUNCTIONAL**, one clause (multiset), ~85 near-duplicate goals |
-| 14 | `growBucketArray(int)` | open | 16 | **FUNCTIONAL** across all 7 clauses + 4 loop invariants |
+| 14 | `growBucketArray(int)` | open | 16 | all 7 clauses + 4 invariants cited; residual dominated by **array-identity side conditions** (201 `= i_arr_N` disjuncts), content copy the genuinely functional part |
 | 15 | `drainBottom()` | open | 164 | **FUNCTIONAL**: full structural block (4 871 mentions) + loop invariant |
 | 16 | `partition(int[],int,int,int[])` | open | 471 | **FUNCTIONAL**: all 5 clauses (13 884–17 300 mentions each) + scan invariants |
 
@@ -305,9 +305,19 @@ invariant was tightened from `0 <= bucketCap[b]`).
 Measured: all 16 goals carry 10 alias + 5 null; each cites 6 of the 7 clauses plus one to four of
 the four loop invariants (`newCap` construction, `total` accumulation, `newStart` offsets,
 `newData` copy). The 16 goals collapse to only **5 distinct shapes** (largest group 8), so this
-is a small obligation set, not a combinatorial explosion. This is the row where `length(…)` side
-conditions are real: up to **54** occurrences per goal. It is the cheapest *functional* row and
-the natural next target.
+is a small obligation set, not a combinatorial explosion.
+
+An important qualification: across the 16 goals there are **201** disjuncts of the shape
+`field = i_arr_N` / `i_arr_N = i_arr_M` (12–13 per goal) and **zero** such disjuncts in the
+`appendToBucket` proof. Those are array-identity witnesses — the negated form of the class
+invariant's pairwise-distinctness conjunct — so a large share of this row is *distinctness side
+condition*, not content. The genuinely functional part is the region placement, the region
+separation and the content copy (`bucketData[newStart[b2]+i] == \old(bucketData[\old(bucketStart[b2])+i])`).
+`growBucketArray` is also the row where `length(…)` side conditions are real: up to **54**
+occurrences per goal.
+
+Asserting the fresh arrays' distinctness once, right after the three allocations, was measured and
+does not help: 16 → **17** goals (the assert becomes its own goal).
 
 ---
 
@@ -530,3 +540,8 @@ these rows; the two gaps above will.
 | 600 s budget instead of 120 s | same residual (saturates at 169 s) |
 | removing the prefix-preservation clause | 22 → **27** |
 | extra bucket-internal last-element split lemma | 22 → **25** |
+| `//@ assert` of fresh-array distinctness after allocation (`growBucketArray`) | 16 → **17** |
+
+The last row matters for the plan: this is why `growBucketArray` cannot be closed by a one-line
+specification change — KeY does not discharge the array-identity side conditions it generates
+after `bucketData = newData; bucketStart = newStart; bucketCap = newCap`.
