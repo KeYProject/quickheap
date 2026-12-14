@@ -1,5 +1,6 @@
 plugins {
     java
+    jacoco
 }
 
 group = "edu.kit"
@@ -27,8 +28,40 @@ java {
 
 tasks.test {
     useJUnitPlatform()
+    finalizedBy(tasks.jacocoTestReport)
 }
 
 tasks.compileJava {
     options.release.set(11)
+}
+
+jacoco {
+    // 0.8.12 is required so the agent understands Java 21 class files
+    // (the test toolchain compiles with JDK 21).
+    toolVersion = "0.8.12"
+}
+
+tasks.jacocoTestReport {
+    dependsOn(tasks.test)
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+    }
+}
+
+tasks.jacocoTestCoverageVerification {
+    dependsOn(tasks.test)
+    violationRules {
+        rule {
+            limit {
+                counter = "BRANCH"
+                value = "COVEREDRATIO"
+                minimum = "1.0".toBigDecimal()
+            }
+        }
+    }
+}
+
+tasks.check {
+    dependsOn(tasks.jacocoTestCoverageVerification)
 }
