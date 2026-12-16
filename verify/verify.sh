@@ -25,7 +25,7 @@ KEY_FILE="$ROOT/verify/project.key"
 LIST="${KEY_LIST:-$ROOT/verify/contracts.list}"
 PROOF_DIR="$ROOT/verify/proofs"
 MAX_STEPS="${KEY_MAX_STEPS:-150000}"
-GUARD_S="${KEY_GUARD_S:-120}"
+GUARD_S="${KEY_GUARD_S:-300}"
 TIMEOUT_MS=$((GUARD_S * 1000))
 
 cd "$ROOT"

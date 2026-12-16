@@ -1,39 +1,49 @@
-# QuickHeap — a min-order QuickHeap over `int` keys, partially KeY-verified
+# QuickHeap: a min-order QuickHeap over `int` keys, verified with KeY
 
-A single-class implementation (`edu.kit.quickheap.QuickHeap`) of a **QuickHeap** priority queue
-over primitive `int` keys, in the *scalar SimdQuickHeap* layout (Breitling / Groot Koerkamp /
-Williams, ESA 2026, arXiv:2604.25681; derived from the QuickHeap of Navarro &amp; Paredes,
-*Algorithmica* 57:585–620, 2010).
+This repository holds two QuickHeap priority queues over primitive `int` keys, annotated with
+**JML** and checked with the **KeY** theorem prover:
 
-The code is written for Java 11, uses only primitives and plain arrays (no generics, lambdas, or
-library collections), and is annotated with **JML specifications** so its functional correctness
-can be checked with the **KeY** interactive theorem prover. **The verification is partial:
-8 of 14 heap contracts and the `splitSizeAt`/`splitCountAt` lemmas are closed (10 of 16 gate
-rows)** (both constructors, `size`, `isEmpty`, `classify`, `growPivotCapacity`,
-`growBucketCapacity`, `randomIndex`, and the two split lemmas). Since 2026-12-16 the gate uses
-**no user-supplied taclets**: the former arithmetic "trust layer" was unsound and has been removed
-(see below). **No element-moving contract is closed**: `push`,
-`appendToBucket`, `partition`, `growBucketArray`, `drainBottom`, and `pop` are open. In
-particular, `pop`'s current contract only states `size_ == \old(size_) - 1` (and that proof is
-open); it does not specify that the returned value is a minimum or that exactly one occurrence was
-removed. The gate
-is honest: a proof only counts when KeY's `Proof.closed()` reports it closed, machine-readably
-as `KEY_RESULT status: "closed"`.
+| Class | Layout | Verification |
+|-------|--------|--------------|
+| [`ClassicQuickHeap`](src/main/java/edu/kit/quickheap/ClassicQuickHeap.java) | original Navarro &amp; Paredes layout (*Algorithmica* 57:585–620, 2010): one array, a stack of pivot positions, in-place swaps | **fully verified: 23 of 23 contracts closed**, including the functional contracts of `push` and `pop` |
+| [`QuickHeap`](src/main/java/edu/kit/quickheap/QuickHeap.java) | *scalar SimdQuickHeap* layout (Breitling / Groot Koerkamp / Williams, ESA 2026, arXiv:2604.25681): flat bucket arena | partial: 10 of 16 gate rows closed; no element-moving contract is closed |
+
+**`ClassicQuickHeap` is the verified implementation.** Its abstract state is a ghost sequence
+`elems` of the stored keys:
+- `push(x)` ensures `\dl_seqPerm(elems, \old(elems) ++ [x])`.
+- `pop()` ensures `\dl_seqPerm(\old(elems), [\result] ++ elems)` and that `\result` is `<=`
+  every remaining element. In words: it removes exactly one occurrence of a minimum.
+
+Every proof closes with KeY's standard rule base: **no user-supplied taclets**, axioms, or
+`assume` statements. The former arithmetic "trust layer" was unsound and was removed on 2026-12-16
+(see below). The gate is honest: a proof counts only when KeY's `Proof.closed()` reports it
+closed, machine-readably as `KEY_RESULT status: "closed"`. The specification and the proof
+techniques are explained in
+[`docs/classic-quickheap-verification.md`](docs/classic-quickheap-verification.md).
+
+The code is written for Java 11 and uses only primitives and plain arrays (no generics, lambdas, or
+library collections).
 
 ## Data structure
 
-* `push(int x)` — insert a key.
-* `pop()` — remove and return a *global minimum* (guarantees `0 < size()`).
-* `size()` / `isEmpty()` — element count queries.
+Both classes offer:
 
-All elements live in a single flat `int[]` arena; `bucketStart[]` / `bucketCap[]` / `lens[]`
-partition it into `nb = np + 1` buckets separated by a non-increasing pivot array `pivots[]`.
-Every element of bucket `b` is `>= pivots[b]` (above its pivot) and `<= pivots[b-1]` (below the
-previous pivot), so the bottom bucket always holds the globally smallest elements. `pop` splits the
-bottom bucket around a random (seeded-LCG) pivot until it holds one element, then returns it.
+* `push(int x)`: insert a key.
+* `pop()`: remove and return a *global minimum* (requires `0 < size()`).
+* `size()` / `isEmpty()`: element count queries.
 
-See [`docs/superpowers/specs/2026-11-11-quickheap-design.md`](docs/superpowers/specs/2026-11-11-quickheap-design.md)
-for the full design rationale.
+**`ClassicQuickHeap`.** The live elements are `a[first..last)`. A stack `s[0..ns)` records the
+positions of earlier pivots, which strictly decrease along the stack. Every pivot separates the
+live elements: everything to its left is `<=` it, everything to its right `>=` it.
+- `pop` partitions the bottom segment around a random (seeded-LCG) element until a pivot sits at
+  `first`, then removes it.
+- `push` appends the key and moves it left past every larger pivot. Each of those pivots moves one
+  cell to the right.
+
+**`QuickHeap`.** All elements live in a single flat `int[]` arena. `bucketStart[]`, `bucketCap[]`,
+and `lens[]` split it into `nb = np + 1` buckets, separated by a non-increasing pivot array
+`pivots[]`. `pop` splits the bottom bucket around a random pivot until it holds one element. See
+[`docs/superpowers/specs/2026-11-11-quickheap-design.md`](docs/superpowers/specs/2026-11-11-quickheap-design.md).
 
 ## Requirements
 
@@ -48,7 +58,7 @@ for the full design rationale.
 ## Build & test
 
 ```bash
-./gradlew test            # 90 JUnit 6 tests (differential, determinism, structure, stress, branch coverage)
+./gradlew test            # 94 JUnit 6 tests (differential vs PriorityQueue, determinism, structure, stress, branch coverage)
 ./gradlew check           # tests + JaCoCo 100% branch-coverage gate
 ./gradlew classes         # compile the verified sources
 ```
@@ -56,10 +66,10 @@ for the full design rationale.
 The build uses **JUnit 6.1.3** and **JaCoCo 0.8.12**. `./gradlew check` enforces 100% branch
 coverage of the production code (no exclusions, threshold `COVEREDRATIO = 1.0` for `BRANCH`).
 
-CI (`.gitlab-ci.yml`) runs `./gradlew check` as a **blocking** `test` job and the KeY gate as a
-**non-blocking** `verify` job while the gate is still red (10/16 gate rows; 8/14 heap contracts).
-Flip `allow_failure` on `verify`
-once every contract in `verify/contracts.list` is closed.
+CI (`.gitlab-ci.yml`) runs three jobs:
+- `test`: `./gradlew check`, **blocking**.
+- `verify-classic`: the KeY gate over the `classic-*` rows, **blocking** (all closed).
+- `verify`: the full gate, including the open `QuickHeap` rows, **non-blocking**.
 
 ## Verification
 
@@ -69,18 +79,22 @@ are `Proof.closed()` (machine-reported as `KEY_RESULT` `status: "closed"`). Sett
 load file [`verify/project.key`](verify/project.key).
 
 ```bash
-bash verify/verify.sh                       # honest matrix, 150k steps / 120 s each (defaults)
-KEY_MAX_STEPS=150000 KEY_GUARD_S=120 bash verify/verify.sh   # same run, spelled out explicitly
+bash verify/verify.sh                       # full matrix, 150k steps / 300 s per row (defaults)
+grep -E '^#|ClassicQuickHeap' verify/contracts.list > /tmp/classic.list
+KEY_LIST=/tmp/classic.list bash verify/verify.sh   # ClassicQuickHeap rows only: exits 0
 ```
 
-The script exits non-zero while any contract is open (currently 10/16 gate rows closed), so a failing run is
-the expected outcome today. Only its `KEY_RESULT` lines and exit status are authoritative;
+Rows run in parallel (`KEY_JOBS`, default `nproc`). The full matrix exits non-zero because the
+`QuickHeap` rows are still open (33 of 39 rows closed: all 23 `classic-*` rows plus 10 of 16
+`QuickHeap` rows). Only its `KEY_RESULT` lines and exit status are authoritative;
 timings and residual goal counts quoted in prose are samples and vary by machine, engine build,
 step budget, and timeout.
 
 * [`verify/README.md`](verify/README.md) — CLI reference, settings findings, per-contract evidence,
   key-cli provenance/trust note, and recorded KeY limitations.
-* [`docs/jml-specification.md`](docs/jml-specification.md) — report explaining the JML
+* [`docs/classic-quickheap-verification.md`](docs/classic-quickheap-verification.md): the
+  `ClassicQuickHeap` specification, proof decomposition, and the techniques that made it close.
+* [`docs/jml-specification.md`](docs/jml-specification.md) — report explaining the `QuickHeap` JML
   specification (class invariant conjunct by conjunct, every method contract, loop invariants,
   frames, and the remaining obligation families).
 * [`docs/verification/unproven-clauses.md`](docs/verification/unproven-clauses.md) — per-method
@@ -114,20 +128,36 @@ therefore untrustworthy. Changes:
   (`KEY=VALUE,...`, only `*_OPTIONS_KEY*` keys; taclet options are never overridable), and
   `verify.sh` runs rows in parallel (`KEY_JOBS`, default `nproc`).
 
-### Verification status (authoritative, 2026-12-16)
+### Verification status (authoritative, 2026-12-17)
 
-This table is the **status of record**; [`verify/README.md`](verify/README.md) carries the
-supporting evidence, settings findings, and residual analysis. Every contract is proved fresh
-through KeY's `Proof.closed()` gate with the in-repo `key-cli` (KeY 3.1.0-dev; default
-`KEY_MAX_STEPS=150000`, 120 s per-contract timeout). **10 of 16 gate rows are closed: the 8 heap
-rows below plus the `splitSizeAt` and `splitCountAt` lemmas.** Rows are proven by canonical contract name as listed in
-[`verify/contracts.list`](verify/contracts.list).
+This table is the **status of record**. [`verify/README.md`](verify/README.md) has the supporting
+evidence. Every contract is proved fresh through KeY's `Proof.closed()` gate with the in-repo
+`key-cli` (KeY 3.1.0-dev; `KEY_MAX_STEPS=150000`, `KEY_GUARD_S=300` per row). Rows are proven by
+canonical contract name, as listed in [`verify/contracts.list`](verify/contracts.list). **The
+full gate closes 33 of 39 rows: all 23 `ClassicQuickHeap` rows and 10 of 16 `QuickHeap` rows.**
 
-A 2026-12-14 static-core verification spike intended to raise this number was a **no-go**: static
-methods still left array-parameter null goals, the `bsum`/snapshot family did not close, and the
-arithmetic facts did not close without the custom trusted layer. The heap status after the spike was 7/14
-(9/16 with the split lemmas); the sound-gate changes of 2026-12-16 brought it to **8/14 (10/16)**; see
+#### `ClassicQuickHeap`: 23 / 23 closed
+
+| Contract | Status | Notes |
+|----------|--------|-------|
+| `ClassicQuickHeap()`, `ClassicQuickHeap(long)` | ✅ closed | `elems == \seq_empty` |
+| `size()`, `isEmpty()` | ✅ closed | in terms of `elems.length` |
+| `push(int)` | ✅ closed | `\dl_seqPerm(elems, \old(elems) ++ [x])` |
+| `pop()` | ✅ closed | `\dl_seqPerm(\old(elems), [\result] ++ elems)`; `\result` `<=` every remaining element |
+| `sift(int)`, `siftStep(int,int,int)` | ✅ closed | push loop and loop body (`helper`) |
+| `removeMin()` | ✅ closed | removes the pivot at `first` |
+| `partition(int,int)`, `lomuto(int)` | ✅ closed | in-place Lomuto partition; loop in a `helper` |
+| `pushPivot(int)`, `grow()`, `swap(int,int)`, `randomIndex(int)` | ✅ closed | |
+| lemmas `pivotFacts`, `contentsAsSeq`, `orderAt`, `pivotsDistinct`, `siftDone` | ✅ closed | empty bodies, `\strictly_nothing` |
+| model predicates `coupled()`, `siftInv(...)` | ✅ closed | well-definedness |
+| `accessible \inv` | ✅ closed | dependency contract of the invariant |
+
+#### `QuickHeap` (SimdQuickHeap layout): 10 / 16 closed
+
+A 2026-12-14 static-core verification spike for this layout was a **no-go**; see
 [`docs/superpowers/specs/2026-12-14-static-core-spike-result.md`](docs/superpowers/specs/2026-12-14-static-core-spike-result.md).
+The sound-gate changes of 2026-12-16 brought it to 8/14 heap contracts (10/16 rows). Work then
+moved to `ClassicQuickHeap`.
 
 | Contract | Status |
 |----------|--------|
@@ -148,7 +178,7 @@ arithmetic facts did not close without the custom trusted layer. The heap status
 | `drainBottom()` | ❌ open |
 | `pop()` | ❌ open (contract states only `size_ == \old(size_) - 1`) |
 
-Interpretation:
+Interpretation (`QuickHeap`):
 
 * **No element-moving contract is closed.** `push`, `appendToBucket`, `partition`,
   `growBucketArray`, `drainBottom`, and `pop` all leave proof goals open, so the heap's
@@ -159,13 +189,13 @@ Interpretation:
   is open. The `drainBottom()` helper carries a richer contract, but that proof is open too.
 * `randomIndex` is closed with KeY's standard rule base; the earlier trusted taclet layer was
   unsound and is removed.
-* `classify` and `pop` leave an **open goal** whose succedent is a null disjunction
+* `pop` leaves an **open goal** whose succedent is a null disjunction
   (`bucketStart = null ∨ … ∨ self = null`) while the antecedent carries `created(...) = TRUE` /
   `wellFormed(heap)` facts. Reading that as "the branch assumes the fields are non-null, so this is
   only a null-safety side condition" is a **diagnostic interpretation** (the GoalViewer heuristic
   plus a normal-form argument), not a proof: the cited non-null hypotheses are not visibly in the
   antecedent. The Lean file `verify/lean/QuickHeapResiduals.lean` proves a tautology under
-  *assumed* non-nullness and does not close the actual residual. These rows therefore remain
+  *assumed* non-nullness and does not close the actual residual. This row therefore remains
   **open**; this note does not claim these goals are functional bugs. The other open rows
   additionally leave `\sum`/array-content obligations. See [`verify/README.md`](verify/README.md)
   for per-contract evidence; residual counts are sample/engine-dependent.
@@ -173,11 +203,11 @@ Interpretation:
   an open row (`--save-partial`). The directory is git-ignored; files can be re-checked with
   `key-cli replay`, but the gate never trusts a stored proof.
 
-JML frames are exact (no `assignable \everything`): `push` = `size_, lens[*], bucketData,
-bucketData[*], bucketStart, bucketCap`; `pop`/`drainBottom` list every counter, array reference,
-and array content they touch.
+JML frames are exact in both classes (no `assignable \everything`). For example,
+`ClassicQuickHeap.push` = `a, a[*], first, last, s, s[*], elems`, and `QuickHeap.push` =
+`size_, lens[*], bucketData, bucketData[*], bucketStart, bucketCap`.
 
-## Layout notes / verification constraints
+## Layout notes / verification constraints (`QuickHeap`)
 
 Two design decisions shape the code so KeY can prove it; both are documented in
 [`verify/README.md`](verify/README.md) and the design spec:
@@ -193,11 +223,13 @@ Two design decisions shape the code so KeY can prove it; both are documented in
 ## Project layout
 
 ```
-src/main/java/edu/kit/quickheap/QuickHeap.java   # the verified implementation + JML specs
-src/test/java/edu/kit/quickheap/                 # JUnit 6 tests (90; 100% branch coverage)
+src/main/java/edu/kit/quickheap/ClassicQuickHeap.java  # fully verified implementation + JML specs
+src/main/java/edu/kit/quickheap/QuickHeap.java         # SimdQuickHeap layout, partially verified
+src/test/java/edu/kit/quickheap/                       # JUnit 6 tests (94; 100% branch coverage)
 verify/                                         # KeY gate: verify.sh, contracts.list, project.key,
                                                 #   proofs/, tools/key-cli (committed jar), goalviewer,
                                                 #   smtprobe; Makefile wraps verify.sh; sweep.sh and
                                                 #   quickheap.key are legacy/historical
-docs/                                           # JML report, design spec, KeY interface notes, task plan
+docs/                                           # ClassicQuickHeap report, QuickHeap JML report,
+                                                #   design spec, KeY interface notes, task plan
 ```

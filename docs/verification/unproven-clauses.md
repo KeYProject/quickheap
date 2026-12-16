@@ -1,5 +1,9 @@
 # Postconditions and invariants that are not machine-proved — per method
 
+> **Scope.** This audit covers `QuickHeap` (the SimdQuickHeap layout). Every contract of
+> `ClassicQuickHeap` is closed; see
+> [`../classic-quickheap-verification.md`](../classic-quickheap-verification.md).
+
 **Date:** 2026-12-14
 **Engine:** KeY 3.1.0-dev, `verify/tools/key-cli/key-cli.jar`
 **Budget:** `KEY_MAX_STEPS=150000`, `KEY_GUARD_S=120` per row

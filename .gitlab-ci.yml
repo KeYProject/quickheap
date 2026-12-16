@@ -3,9 +3,11 @@
 # `test` is blocking: it runs the JUnit 6 suite and the strict JaCoCo gate
 # (100% branch coverage, no exclusions).
 #
-# `verify` runs the honest KeY gate. It is non-blocking while the gate is red
-# (currently 10/16 gate rows closed). Flip `allow_failure` to false once every
-# contract in verify/contracts.list is closed.
+# `verify-classic` runs the honest KeY gate over the ClassicQuickHeap rows of
+# verify/contracts.list. All 23 close, so the job is blocking.
+#
+# `verify` runs the full gate, including the older QuickHeap layout (10/16 rows
+# closed). It stays non-blocking until every row in verify/contracts.list closes.
 
 stages:
   - test
@@ -39,15 +41,30 @@ test:
     reports:
       junit: build/test-results/test/TEST-*.xml
 
+verify-classic:
+  stage: verify
+  timeout: 60m
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y -qq python3
+  script:
+    - grep -E '^#|ClassicQuickHeap' verify/contracts.list > verify/classic.list
+    - KEY_LIST=verify/classic.list KEY_MAX_STEPS=150000 KEY_GUARD_S=300 bash verify/verify.sh
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - verify/proofs/
+
 verify:
   stage: verify
-  timeout: 30m
+  timeout: 90m
   allow_failure: true
   before_script:
     - apt-get update -qq
     - apt-get install -y -qq python3
   script:
-    - KEY_MAX_STEPS=150000 KEY_GUARD_S=120 bash verify/verify.sh
+    - KEY_MAX_STEPS=150000 KEY_GUARD_S=300 bash verify/verify.sh
   artifacts:
     when: always
     expire_in: 1 week

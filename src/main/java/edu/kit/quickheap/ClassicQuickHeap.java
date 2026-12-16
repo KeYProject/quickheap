@@ -18,11 +18,14 @@ package edu.kit.quickheap;
  * <p><b>push</b> appends the key and lets it sink left past every pivot that is larger,
  * moving each such pivot one cell to the right.
  *
- * <p><b>Verification design.</b> Every element move is a {@link #swap}, whose contract says the
- * live contents are the old contents with two entries swapped. KeY's counting rules for
- * {@code seqPerm} turn that into multiset preservation, so the public contracts can state
- * {@code \dl_seqPerm} of the abstract contents {@code (\seq_def int q; first; last; a[q])}.
- * The ordering invariant is stated pairwise (no induction needed).
+ * <p><b>Verification.</b> Every contract of this class is proved closed by KeY with its standard
+ * rule base (no user taclets); see {@code docs/classic-quickheap-verification.md}. The abstract
+ * contents are the ghost sequence {@code elems}, coupled pointwise to {@code a[first..last)}.
+ * Every element move is a {@link #swap}, whose contract updates {@code elems} by
+ * {@code \dl_seqSwap}; KeY's counting rules for {@code seqPerm} turn that into multiset
+ * preservation. {@code push} ensures {@code elems} is a permutation of the old contents plus
+ * {@code x}; {@code pop} ensures the result followed by the new contents is a permutation of the
+ * old contents, and that the result is {@code <=} every remaining element.
  */
 public final class ClassicQuickHeap {
 
@@ -54,7 +57,7 @@ public final class ClassicQuickHeap {
       @ public invariant (\forall int k; 0 <= k && k < ns;
       @     (\forall int i; first <= i && i < last;
       @         (i < s[k] ==> a[i] <= a[s[k]]) && (s[k] < i ==> a[s[k]] <= a[i])));
-      @ public invariant elems.length == last - first && (\forall int q; first <= q && q < last; elems[q - first] == a[q]);
+      @ public invariant elems.length == last - first && (\forall int q; first <= q && q < last; (\bigint) elems[q - first] == a[q] && elems[q - first] == a[q]);
       @ accessible \inv: a, a[*], s, s[*], first, last, ns, elems;
       @*/
 
@@ -113,29 +116,107 @@ public final class ClassicQuickHeap {
         a[last] = x;
         last++;
         //@ set elems = \seq_concat(elems, \seq_singleton(x));
+        sift(x);
+    }
+
+    /*@ // Verification-only predicates. Opaque atoms across heap changes (siftStep's
+      @ // post matches the sift loop invariant syntactically); unfolded where needed.
+      @
+      @ // The ghost sequence is the live region, element by element.
+      @ private model boolean coupled() {
+      @   return elems.length == last - first
+      @       && (\forall int q; first <= q && q < last;
+      @              (\bigint) elems[q - first] == a[q] && elems[q - first] == a[q]);
+      @ }
+      @
+      @ // Sift loop state: x sits at pos and has passed pivots 0..k-1; the pivot ordering
+      @ // holds for every slot except pos.
+      @ private model boolean siftInv(\bigint k, \bigint pos, int x) {
+      @   return (\forall int j; 0 <= j && j < ns; first <= s[j] && s[j] < last)
+      @       && (\forall int j, l; 0 <= j && j < l && l < ns; s[l] + (l - j) <= s[j])
+      @       && (\forall int j; 0 <= j && j < k; pos < s[j] && x < a[s[j]])
+      @       && (\forall int j; k <= j && j < ns; s[j] < pos)
+      @       && (\forall int j; 0 <= j && j < ns;
+      @              (\forall int i; first <= i && i < last && i != pos;
+      @                  (i < s[j] ==> a[i] <= a[s[j]]) && (s[j] < i ==> a[s[j]] <= a[i])));
+      @ }
+      @*/
+
+    /**
+     * Restores the pivot ordering after {@code x} was appended at {@code last - 1}: moves
+     * {@code x} left past every pivot greater than it (see {@link #siftStep}).
+     */
+    /*@ private normal_behavior
+      @   requires a != null && s != null && a != s && s.length == a.length;
+      @   requires 0 <= first && first < last && last <= a.length;
+      @   requires 0 <= ns && ns < last - first && a[last - 1] == x;
+      @   requires coupled() && siftInv(0, last - 1, x);
+      @   ensures \invariant_for(this);
+      @   ensures \dl_seqPerm(elems, \old(elems));
+      @   assignable a[first .. last - 1], s[0 .. ns - 1], elems;
+      @*/
+    private /*@ helper @*/ void sift(int x) {
         int pos = last - 1;
         int k = 0;
         /*@ loop_invariant 0 <= k && k <= ns && first <= pos && pos < last && a[pos] == x;
-          @ loop_invariant elems.length == last - first && (\forall int q; first <= q && q < last; elems[q - first] == a[q]);
-          @ loop_invariant \dl_seqPerm(elems, \seq_concat(\old(elems), \seq_singleton(x)));
-          @ loop_invariant (\forall int j; 0 <= j && j < ns; first <= s[j] && s[j] < last);
-          @ loop_invariant (\forall int j, l; 0 <= j && j < l && l < ns; s[l] + (l - j) <= s[j]);
-          @ loop_invariant (\forall int j; 0 <= j && j < k; pos < s[j] && x < a[s[j]]);
-          @ loop_invariant (\forall int j; k <= j && j < ns; s[j] < pos);
-          @ loop_invariant (\forall int j; 0 <= j && j < ns;
-          @     (\forall int i; first <= i && i < last && i != pos;
-          @         (i < s[j] ==> a[i] <= a[s[j]]) && (s[j] < i ==> a[s[j]] <= a[i])));
+          @ loop_invariant coupled() && siftInv(k, pos, x);
+          @ loop_invariant \dl_seqPerm(elems, \old(elems));
           @ assignable a[first .. last - 1], s[0 .. ns - 1], elems;
           @ decreases ns - k;
           @*/
         while (k < ns && a[s[k]] > x) {
-            int sp = s[k];
-            swap(pos, sp + 1);
-            swap(sp, sp + 1);
-            s[k] = sp + 1;
-            pos = sp;
+            pos = siftStep(k, pos, x);
             k++;
         }
+        siftDone(k, pos, x);
+    }
+
+    /** Verification lemma (no code): the sift loop's exit state is a fully ordered heap. */
+    /*@ private normal_behavior
+      @   requires a != null && s != null && a != s && s.length == a.length;
+      @   requires 0 <= first && first <= last && last <= a.length;
+      @   requires 0 <= k && k <= ns && ns <= last - first && first <= pos && pos < last && a[pos] == x;
+      @   requires k == ns || a[s[k]] <= x;
+      @   requires coupled() && siftInv(k, pos, x);
+      @   ensures \invariant_for(this);
+      @   assignable \strictly_nothing;
+      @*/
+    private /*@ helper @*/ void siftDone(int k, int pos, int x) {
+        if (k < ns) {
+            orderAt(s[k], pos);
+        }
+        //@ assert (\forall int j; k <= j && j < ns; a[s[j]] <= x);
+    }
+
+    /**
+     * One step of {@link #push}: {@code x} (at {@code pos}) is smaller than pivot {@code k}
+     * (at {@code sp = s[k]}, left of {@code pos}), so the pivot moves one slot right and
+     * {@code x} takes its old slot.
+     */
+    /*@ private normal_behavior
+      @   requires a != null && s != null && a != s && s.length == a.length;
+      @   requires 0 <= first && first <= last && last <= a.length;
+      @   requires 0 <= k && k < ns && ns <= last - first && first <= pos && pos < last && a[pos] == x;
+      @   requires a[s[k]] > x;
+      @   requires coupled() && siftInv(k, pos, x);
+      @   ensures \result == \old(s[k]) && first <= \result && \result < last && a[\result] == x;
+      @   ensures coupled() && siftInv(k + 1, \result, x);
+      @   ensures elems == \dl_seqSwap(\dl_seqSwap(\old(elems), pos - first, \result + 1 - first), \result - first, \result + 1 - first);
+      @   assignable a[first .. last - 1], s[k], elems;
+      @*/
+    private /*@ helper @*/ int siftStep(int k, int pos, int x) {
+        int sp = s[k];
+        //@ assert (\forall int i; first <= i && i < last && i != pos; (i < sp ==> a[i] <= a[sp]) && (sp < i ==> a[sp] <= a[i]));
+        if (sp + 1 != pos) {
+            orderAt(sp + 1, pos);
+        }
+        pivotsDistinct(k);
+        //@ assert 0 < k ==> sp + 2 <= s[k - 1];
+        //@ assert (\forall int j; 0 <= j && j < k; sp + 1 + (k - j) <= s[j]);
+        swap(pos, sp + 1);
+        swap(sp, sp + 1);
+        s[k] = sp + 1;
+        return sp;
     }
 
     /**
@@ -204,6 +285,32 @@ public final class ClassicQuickHeap {
     private void pivotFacts() {
     }
 
+    /** Verification lemma (no code): {@code push}'s ordering, instantiated at index {@code i}. */
+    /*@ private normal_behavior
+      @   requires s != null && a != null && 0 <= ns && ns <= s.length;
+      @   requires (\forall int j; 0 <= j && j < ns; 0 <= s[j] && s[j] < a.length);
+      @   requires first <= i && i < last && last <= a.length && i != pos;
+      @   requires (\forall int j; 0 <= j && j < ns;
+      @     (\forall int i0; first <= i0 && i0 < last && i0 != pos;
+      @         (i0 < s[j] ==> a[i0] <= a[s[j]]) && (s[j] < i0 ==> a[s[j]] <= a[i0])));
+      @   ensures (\forall int j; 0 <= j && j < ns; (i < s[j] ==> a[i] <= a[s[j]]) && (s[j] < i ==> a[s[j]] <= a[i]));
+      @   assignable \strictly_nothing;
+      @*/
+    private /*@ helper @*/ void orderAt(int i, int pos) {
+    }
+
+    /** Verification lemma (no code): pivots left of {@code k} lie right of it and vice versa. */
+    /*@ private normal_behavior
+      @   requires s != null && 0 <= k && k < ns && ns <= s.length;
+      @   requires (\forall int j, l; 0 <= j && j < l && l < ns; s[l] + (l - j) <= s[j]);
+      @   ensures (\forall int j; 0 <= j && j < k; s[k] + (k - j) <= s[j]);
+      @   ensures (\forall int j; k < j && j < ns; s[j] + (j - k) <= s[k]);
+      @   ensures (\forall int j; 0 <= j && j < ns && j != k; s[j] != s[k]);
+      @   assignable \strictly_nothing;
+      @*/
+    private /*@ helper @*/ void pivotsDistinct(int k) {
+    }
+
     /** Verification lemma (no code): the coupling invariant as one sequence equation. */
     /*@ private normal_behavior
       @   ensures elems == (\seq_def int q; first; last; a[q]);
@@ -221,6 +328,7 @@ public final class ClassicQuickHeap {
       @   requires hi == (ns == 0 ? last : s[ns - 1]);
       @   requires (\forall int k; 0 <= k && k < ns; hi <= s[k] && a[hi] <= a[s[k]]);
       @   requires ns > 0 ==> (\forall int i; first <= i && i < hi; a[i] <= a[hi]);
+      @   requires ns > 0 ==> (\forall int i; hi < i && i < last; a[hi] <= a[i]);
       @   ensures first <= \result && \result < hi;
       @   ensures (\forall int i; first <= i && i < \result; a[i] <= a[\result]);
       @   ensures (\forall int i; \result < i && i < last; a[\result] <= a[i]);
@@ -229,15 +337,40 @@ public final class ClassicQuickHeap {
       @*/
     private int partition(int hi, int pidx) {
         swap(pidx, hi - 1);
+        int store = lomuto(hi);
+        swap(store, hi - 1);
+        return store;
+    }
+
+    /**
+     * Lomuto scan of {@code a[first..hi-1)} against the pivot value parked at {@code a[hi-1]}:
+     * returns {@code store} with {@code a[first..store) < pivot <= a[store..hi-1)}. Local
+     * reasoning only ({@code helper}): the class invariant is re-established by
+     * {@link #partition}.
+     */
+    /*@ private normal_behavior
+      @   requires a != null && 0 <= first && first < hi && hi <= last && last <= a.length;
+      @   requires elems.length == last - first && (\forall int q; first <= q && q < last; (\bigint) elems[q - first] == a[q] && elems[q - first] == a[q]);
+      @   requires hi < last ==> (\forall int i; first <= i && i < hi; a[i] <= a[hi]);
+      @   ensures first <= \result && \result < hi;
+      @   ensures (\forall int i; first <= i && i < \result; a[i] < a[hi - 1]);
+      @   ensures (\forall int i; \result <= i && i < hi - 1; a[hi - 1] <= a[i]);
+      @   ensures hi < last ==> (\forall int i; first <= i && i < hi; a[i] <= a[hi]);
+      @   ensures (\forall int q; hi - 1 <= q && q < last; (\bigint) elems[q - first] == \old(a[q]));
+      @   ensures elems.length == last - first && (\forall int q; first <= q && q < last; (\bigint) elems[q - first] == a[q] && elems[q - first] == a[q]);
+      @   ensures \dl_seqPerm(\old(elems), elems);
+      @   assignable a[first .. hi - 2], elems;
+      @*/
+    private /*@ helper @*/ int lomuto(int hi) {
         int pv = a[hi - 1];
         int store = first;
-        /*@ loop_invariant first <= store && store <= j && j <= hi - 1 && a[hi - 1] == pv;
+        /*@ loop_invariant first <= store && store <= j && j <= hi - 1;
           @ loop_invariant (\forall int i; first <= i && i < store; a[i] < pv);
           @ loop_invariant (\forall int i; store <= i && i < j; pv <= a[i]);
-          @ loop_invariant ns > 0 ==> (\forall int i; first <= i && i < hi; a[i] <= a[hi]);
-          @ loop_invariant elems.length == last - first && (\forall int q; first <= q && q < last; elems[q - first] == a[q]);
+          @ loop_invariant hi < last ==> (\forall int i; first <= i && i < hi; a[i] <= a[hi]);
+          @ loop_invariant elems.length == last - first && (\forall int q; first <= q && q < last; (\bigint) elems[q - first] == a[q] && elems[q - first] == a[q]);
           @ loop_invariant \dl_seqPerm(\old(elems), elems);
-          @ assignable a[first .. hi - 1], elems;
+          @ assignable a[first .. hi - 2], elems;
           @ decreases hi - 1 - j;
           @*/
         for (int j = first; j < hi - 1; j++) {
@@ -246,7 +379,6 @@ public final class ClassicQuickHeap {
                 store++;
             }
         }
-        swap(store, hi - 1);
         return store;
     }
 
@@ -273,6 +405,7 @@ public final class ClassicQuickHeap {
     /*@ private normal_behavior
       @   requires last == a.length && last - first < Integer.MAX_VALUE / 4;
       @   ensures last < a.length && last - first == \old(last - first);
+      @   ensures \fresh(a) && \fresh(s);
       @   assignable a, s, first, last;
       @*/
     private void grow() {
@@ -305,10 +438,10 @@ public final class ClassicQuickHeap {
     /*@ private normal_behavior
       @   requires a != null && 0 <= first && first <= last && last <= a.length;
       @   requires first <= i && i < last && first <= j && j < last;
-      @   requires elems.length == last - first && (\forall int q; first <= q && q < last; elems[q - first] == a[q]);
+      @   requires elems.length == last - first && (\forall int q; first <= q && q < last; (\bigint) elems[q - first] == a[q] && elems[q - first] == a[q]);
       @   ensures a[i] == \old(a[j]) && a[j] == \old(a[i]);
       @   ensures elems == \dl_seqSwap(\old(elems), i - first, j - first);
-      @   ensures elems.length == last - first && (\forall int q; first <= q && q < last; elems[q - first] == a[q]);
+      @   ensures elems.length == last - first && (\forall int q; first <= q && q < last; (\bigint) elems[q - first] == a[q] && elems[q - first] == a[q]);
       @   assignable a[i], a[j], elems;
       @*/
     private /*@ helper @*/ void swap(int i, int j) {

@@ -40,3 +40,4 @@ verify/smtprobe/*.class
 key-patch/key/
 key-patch/**/build/
 key-patch/**/.gradle/
+verify/classic.list

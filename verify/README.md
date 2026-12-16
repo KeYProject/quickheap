@@ -1,12 +1,22 @@
 # verify/ — KeY verification pipeline (key-cli, bundles KeY 3.1.0-dev)
 
-## Status of record (2026-12-14)
+## Status of record (2026-12-17)
 
 The authoritative contract table is
-[`README.md` → Verification status](../README.md#verification-status-authoritative-2026-12-14):
-**9 of 16 gate rows (7/14 heap contracts plus the `splitSizeAt` and `splitCountAt` lemmas)**. This file is the supporting evidence: CLI reference, settings
-findings, per-contract residual analysis, and recorded KeY limitations. It deliberately does not
-keep a second status table.
+[`README.md` → Verification status](../README.md#verification-status-authoritative-2026-12-17).
+**The full gate closes 33 of 39 rows**:
+- all 23 `classic-*` rows: `ClassicQuickHeap` is fully verified, including the functional
+  contracts of `push` and `pop`;
+- 10 of 16 rows for the older `QuickHeap` layout.
+
+Since 2026-12-16 no row uses user taclets (see the WITHDRAWN trust-layer section below). This file
+is the supporting evidence: CLI reference, settings findings, per-contract residual analysis, and
+recorded KeY limitations. The `ClassicQuickHeap` specification and proof structure are explained
+in [`docs/classic-quickheap-verification.md`](../docs/classic-quickheap-verification.md). The
+goal-level evidence is in
+[ClassicQuickHeap proof engineering](#classicquickheap-proof-engineering-2026-12-17) below.
+
+The rest of this section and most of the file are about the `QuickHeap` (SimdQuickHeap) layout.
 
 **Static-core spike (2026-12-14): NO-GO.** The static-core refactor was stopped at its Task 0
 spike: the static methods left only the normal-form null disjunctions (not functional goals), but
@@ -23,7 +33,7 @@ are the `\sum`/array-content rows. This supersedes the earlier "diagnostic, not 
 **Per-method audit of what is not proved:**
 [`docs/verification/unproven-clauses.md`](../docs/verification/unproven-clauses.md) quotes every
 postcondition and invariant conjunct of every row and labels it PROVED, NORMAL FORM, FUNCTIONAL,
-or NOT SPECIFIED. That file is the reference for "what does 9/16 actually mean".
+or NOT SPECIFIED. That file is the reference for what the open `QuickHeap` rows leave unproved.
 
 **Counts and timings below are samples, not status.** Residual goal counts depend on the KeY
 build, the `\settings` profile, `KEY_MAX_STEPS`, and `KEY_GUARD_S`; the same contract has been
@@ -489,6 +499,38 @@ closes `randomIndex` (7/14) and cuts `classify` to 4 residuals in that sample (3
 `classify` and `pop` still leave an open null-disjunction goal; treating it as null hygiene is a
 diagnostic interpretation, not a proof, so those rows remain open. The `\sum` / array-content
 obligations of the bucket mutators would need dedicated summation-update lemmas.
+
+## ClassicQuickHeap proof engineering (2026-12-17)
+
+Each technique below was introduced because a specific open goal showed it was needed. The
+technique summary is in
+[`docs/classic-quickheap-verification.md`](../docs/classic-quickheap-verification.md) §4.
+
+| Symptom in the open goal | Cause | Fix |
+|--------------------------|-------|-----|
+| `pop` ran 100 s with only about 1 800 rule applications; one open goal was 258 MB of nested `\if(lt(1, ... seqLen(...)))` | `\dl_seqSub(elems, 1, elems.length)` (self-referential length) expanded without bound | define the new contents as `(\seq_def int q; first + 1; last; a[q])`, and prove the step in a separate `removeMin` |
+| `contentsAsSeq`: `(int)elems[i] = l_0 * 4294967296 + a[...]` | JML `(int)` cast of a `\bigint` wraps modulo 2³² | never use `(int)` in specs; use `(\bigint)` (minimality in `pop`) or no cast |
+| `\result <= elems[i]`: KeY type error | comparing `int` with `any` | `\result <= (\bigint) elems[i]` |
+| `partition` stuck on `(int) elems@after[i] >= 1 + a[s[k]]` next to `elems@after[i] = a[i]` | KeY rewrote `a[i]@heapAfter` into the cast form `int::cast(any::seqGet)`; the typed form `int::seqGet` never met it | state the coupling in both forms, `(\bigint) elems[q-first] == a[q] && elems[q-first] == a[q]` |
+| `partition` (loop inside, 12+ goals under every strategy, including `QUANTIFIERS_INSTANTIATE`) | the two-variable pivot-ordering quantifier had to be instantiated under the loop's anonymised heap | loop moved into the `helper` method `lomuto`, with a local spec; `partition` is straight-line and closes in about 60 s |
+| `siftStep` goals of the form `s[j_0] = s[k], j_0 != k` and ordering at `sp + 1` | NON_SPLITTING will not split `j_0 < k` / `j_0 > k`, nor find instance `(j_0, sp + 1)` | lemmas `pivotsDistinct(k)` and `orderAt(i, pos)`; each closes in about 1 s |
+| `sift` loop preservation: post of `siftStep` holds the needed quantifier, but trigger terms differ (`heapAfter_siftStep` vs `anon_heap_siftStep`) | `selectOfAnon` is in `semantics_blasting`, never applied automatically, so selects under quantifiers stay un-simplified | wrap the loop invariant in model predicates `coupled()` / `siftInv(k, pos, x)`; step post and loop invariant become identical atoms |
+| `sift` exit (same trigger mismatch, now under `anon_heap_LOOP`) | as above | lemma `siftDone` (single heap) ensures `\invariant_for(this)`; `sift` passes that atom on, and `CLASS_AXIOM_DELAYED` keeps it folded |
+| `push` grow branch: `(self.a@anon_heap_grow).$created` splits | the frame of `push` (`a[*]` of the *old* array) cannot cover writes to the new arrays | `grow` ensures `\fresh(a) && \fresh(s)` |
+
+**Model methods.** KeY 3.1.0-dev supports JML `model` methods with bodies
+(`private model boolean p(...) { return ...; }`).
+- Arguments computed in JML are `\bigint`, so a parameter that receives `k + 1` must be declared
+  `\bigint`.
+- A separate `accessible p(int i): ...` clause does not parse; without one the dependency
+  defaults to everything, which these proofs do not need.
+- Each model method also gets a `model_behavior` well-definedness contract, which is in the gate.
+
+**Strategy profile.** The base profile (`QUANTIFIERS_NON_SPLITTING`, `CLASS_AXIOM_FREE`) closes
+most rows. `CLASS_AXIOM_DELAYED` is needed where `\invariant_for` must pass through calls or loops
+(`pop`, `sift`, `push`). `QUANTIFIERS_NON_SPLITTING_WITH_PROGS` is needed where pre-state
+quantifiers must be instantiated with terms from program code (`lomuto`, `grow`, `pushPivot`, the
+lemmas). `QUANTIFIERS_INSTANTIATE` was never better.
 
 ## Soundness notes
 

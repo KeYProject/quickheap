@@ -1,5 +1,9 @@
 # JML Specification of `edu.kit.quickheap.QuickHeap` — Report
 
+> **Scope.** This report covers `QuickHeap` (the SimdQuickHeap layout, partially verified).
+> The fully verified `ClassicQuickHeap` is documented in
+> [`classic-quickheap-verification.md`](classic-quickheap-verification.md).
+
 This report explains the JML specification attached to
 `src/main/java/edu/kit/quickheap/QuickHeap.java`. It describes the data model, the class
 invariant conjunct by conjunct, every method contract (precondition, frame, postcondition),
