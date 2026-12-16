@@ -48,7 +48,7 @@ public class QuickHeap {
     //@   && bucketStart != pivots && bucketCap != lens && bucketCap != pivots && lens != pivots
     //@   && 0 <= np && nb == np + 1
     //@   && bucketStart.length == bucketCap.length && bucketCap.length == lens.length
-    //@   && bucketStart.length >= nb && pivots.length >= nb
+    //@   && bucketStart.length >= nb && pivots.length >= np
     //@   && (\forall int b; 0 <= b && b < nb;
     //@        0 <= bucketStart[b] && 0 < bucketCap[b] && 0 <= lens[b]
     //@        && lens[b] <= bucketCap[b]
@@ -206,7 +206,7 @@ public class QuickHeap {
       @       && bucketStart.length == bucketCap.length && bucketCap.length == lens.length
       @       && bucketStart.length >= nb && pivots.length >= np
       @       && (\forall int b; 0 <= b && b < nb;
-      @            0 <= bucketStart[b] && 0 < bucketCap[b] && 0 <= lens[b]
+      @            0 <= bucketStart[b] && 0 < bucketCap[b] && 1 <= lens[b]
       @            && lens[b] <= bucketCap[b]
       @            && bucketStart[b] + bucketCap[b] <= bucketData.length)
       @       && (\forall int b; 0 <= b && b + 1 < nb;
@@ -217,9 +217,6 @@ public class QuickHeap {
       @              (b < np ==> (pivots[b] <= bucketData[bucketStart[b] + j]))
       @              && (0 < b ==> (bucketData[bucketStart[b] + j] <= pivots[b - 1]))))
       @       && size_ == (\sum int b; 0 <= b && b < nb; lens[b])
-      @       && (\forall int b; 0 <= b && b + 1 < nb; 1 <= lens[b])
-      @       && (0 < size_ ==> 1 <= lens[nb - 1])
-      @       && (size_ == 0 <==> (nb == 1 && lens[0] == 0))
       @       && 0 < size_;
       @   assignable state, nb, np, size_, bucketData[*], bucketStart, bucketCap, lens, pivots,
       @             bucketStart[*], bucketCap[*], lens[*], pivots[*];
@@ -252,14 +249,14 @@ public class QuickHeap {
         int origSize = size_;
         /*@ loop_invariant
           @   bucketData != null && bucketStart != null && bucketCap != null
-          @   && lens != null && pivots != null && nb == np + 1
+          @   && lens != null && pivots != null && 0 <= np && nb == np + 1
           @   && bucketData != bucketStart && bucketData != bucketCap && bucketData != lens
           @   && bucketData != pivots && bucketStart != bucketCap && bucketStart != lens
           @   && bucketStart != pivots && bucketCap != lens && bucketCap != pivots && lens != pivots
           @   && bucketStart.length == bucketCap.length && bucketCap.length == lens.length
           @   && bucketStart.length >= nb && pivots.length >= np
           @   && (\forall int b; 0 <= b && b < nb;
-          @        0 <= bucketStart[b] && 0 < bucketCap[b] && 0 <= lens[b]
+          @        0 <= bucketStart[b] && 0 < bucketCap[b] && 1 <= lens[b]
           @        && lens[b] <= bucketCap[b]
           @        && bucketStart[b] + bucketCap[b] <= bucketData.length)
           @   && (\forall int b; 0 <= b && b + 1 < nb;
@@ -270,11 +267,7 @@ public class QuickHeap {
           @          (b < np ==> (pivots[b] <= bucketData[bucketStart[b] + j]))
           @          && (0 < b ==> (bucketData[bucketStart[b] + j] <= pivots[b - 1]))))
           @   && size_ == (\sum int b; 0 <= b && b < nb; lens[b])
-          @   && (\forall int b; 0 <= b && b + 1 < nb; 1 <= lens[b])
-          @   && (0 < size_ ==> 1 <= lens[nb - 1])
-          @   && (size_ == 0 <==> (nb == 1 && lens[0] == 0))
-          @   && size_ == origSize && 0 < origSize
-          @   && 1 <= lens[nb - 1];
+          @   && size_ == origSize && 0 < origSize;
           @ assignable state, nb, np, size_, bucketData[*], bucketStart, bucketCap, lens, pivots,
           @           bucketStart[*], bucketCap[*], lens[*], pivots[*];
           @ decreases lens[nb - 1];
@@ -436,7 +429,7 @@ public class QuickHeap {
         int lo = 0;
         int hi = np;
         /*@ loop_invariant 0 <= lo && lo <= hi && hi <= np
-          @   && np < pivots.length
+          @   && np <= pivots.length
           @   && (\forall int i; 0 <= i && i < lo; pivots[i] > x)
           @   && (hi < np ==> pivots[hi] <= x)
           @   && (\forall int i; 0 <= i && i + 1 < np; pivots[i] >= pivots[i + 1]);
@@ -556,11 +549,11 @@ public class QuickHeap {
             newCap[bb1] = (bb1 == b) ? ncap : bucketCap[bb1];
         }
         int total = 0;
-        /*@ loop_invariant 0 <= bb1 && bb1 <= nb
-          @   && total == (\sum int t; 0 <= t && t < bb1; newCap[t])
-          @   && (\forall int t; 0 <= t && t < bb1; 0 <= newCap[t]);
+        /*@ loop_invariant 0 <= bb2 && bb2 <= nb
+          @   && total == (\sum int t; 0 <= t && t < bb2; newCap[t])
+          @   && (\forall int t; 0 <= t && t < bb2; 0 <= newCap[t]);
           @ assignable newCap[*];
-          @ decreases nb - bb1;
+          @ decreases nb - bb2;
           @*/
         for (int bb2 = 0; bb2 < nb; bb2++) {
             total += newCap[bb2];
@@ -568,14 +561,14 @@ public class QuickHeap {
         int[] newData = new int[total];
         int[] newStart = new int[bucketStart.length];
         int acc = 0;
-        /*@ loop_invariant 0 <= bb2 && bb2 <= nb
-          @   && acc == (\sum int t; 0 <= t && t < bb2; newCap[t])
-          @   && (\forall int t; 0 <= t && t < bb2;
+        /*@ loop_invariant 0 <= bb3 && bb3 <= nb
+          @   && acc == (\sum int t; 0 <= t && t < bb3; newCap[t])
+          @   && (\forall int t; 0 <= t && t < bb3;
           @        newStart[t] == (\sum int r; 0 <= r && r < t; newCap[r]))
-          @   && (\forall int t; 0 <= t && t < bb2; 0 <= newStart[t] && 0 <= newCap[t]
+          @   && (\forall int t; 0 <= t && t < bb3; 0 <= newStart[t] && 0 <= newCap[t]
           @        && newStart[t] + newCap[t] <= acc);
           @ assignable newStart[*];
-          @ decreases nb - bb2;
+          @ decreases nb - bb3;
           @*/
         for (int bb3 = 0; bb3 < nb; bb3++) {
             newStart[bb3] = acc;
@@ -701,8 +694,8 @@ public class QuickHeap {
       @       (\sum int j; 0 <= j && j < \result; (b[j] == v ? 1 : 0))
       @     + (\sum int j; 0 <= j && j < len - \result; (moved[j] == v ? 1 : 0))
       @     == (\sum int j; 0 <= j && j < len; (\old(b[j]) == v ? 1 : 0)));
-      @   ensures (\forall int j; 0 <= j && j < len;
-      @       \old(b[j]) < \old(b[pidx]) ==> \result < len);
+      @   ensures (\exists int j; 0 <= j && j < len; \old(b[j]) < \old(b[pidx]))
+      @       ==> \result < len;
       @*/
     private int partition(int[] b, int len, int pidx, int[] moved) {
         // Snapshot of the pre-partition input; the scan loop reasons against it (KeY's

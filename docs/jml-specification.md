@@ -40,16 +40,19 @@ Storing only `int` values in one flat arena removes that obligation class.
 
 ---
 
-## 2. The class invariant (L44–L59)
+## 2. The class invariant
 
 ```jml
 public invariant
   bucketData != null && bucketStart != null && bucketCap != null && lens != null && pivots != null
+  && bucketData != bucketStart && bucketData != bucketCap && bucketData != lens
+  && bucketData != pivots && bucketStart != bucketCap && bucketStart != lens
+  && bucketStart != pivots && bucketCap != lens && bucketCap != pivots && lens != pivots
   && 0 <= np && nb == np + 1
   && bucketStart.length == bucketCap.length && bucketCap.length == lens.length
-  && bucketStart.length >= nb && pivots.length >= nb
+  && bucketStart.length >= nb && pivots.length >= np
   && (\forall int b; 0 <= b && b < nb;
-       0 <= bucketStart[b] && 0 <= bucketCap[b] && 0 <= lens[b]
+       0 <= bucketStart[b] && 0 < bucketCap[b] && 0 <= lens[b]
        && lens[b] <= bucketCap[b]
        && bucketStart[b] + bucketCap[b] <= bucketData.length)
   && (\forall int b; 0 <= b && b + 1 < nb;
@@ -64,21 +67,23 @@ public invariant
 Conjunct by conjunct:
 
 1. **Non-nullity** of the five arrays — memory safety; every read of a field array is guarded.
-2. **Bookkeeping shape** — `np >= 0` and `nb = np + 1` (pivots separate exactly one more bucket
+2. **Pairwise distinctness** of the five arrays (10 inequalities) — no two bookkeeping arrays or
+   the arena may alias, so writes through one cannot change another.
+3. **Bookkeeping shape** — `np >= 0` and `nb = np + 1` (pivots separate exactly one more bucket
    than there are pivots).
-3. **Parallel arrays** — the three per-bucket arrays have equal length; `pivots` is indexed
-   independently.
-4. **Live slots fit** — at least `nb` slots in the per-bucket arrays and in `pivots`.
-5. **Per-bucket region validity** — non-negative start/capacity/length, `lens[b] <= bucketCap[b]`,
-   and the region lies inside `bucketData`.
-6. **Region separation / order** — consecutive bucket regions are disjoint and increasing:
+4. **Parallel arrays** — the three per-bucket arrays have equal length.
+5. **Live slots fit** — at least `nb` slots in the per-bucket arrays; at least `np` slots in
+   `pivots`.
+6. **Per-bucket region validity** — non-negative start, positive capacity, non-negative length,
+   `lens[b] <= bucketCap[b]`, and the region lies inside `bucketData`.
+7. **Region separation / order** — consecutive bucket regions are disjoint and increasing:
    `bucketStart[b]+bucketCap[b] <= bucketStart[b+1]`.
-7. **Pivot monotonicity** — pivots are non-increasing.
-8. **Size bookkeeping** — `size_` equals the sum of all bucket lengths (a single `\sum`, so KeY
+8. **Pivot monotonicity** — pivots are non-increasing.
+9. **Size bookkeeping** — `size_` equals the sum of all bucket lengths (a single `\sum`, so KeY
    reasons about `size_` without nested element reads).
-9. **Liveness of non-bottom buckets** — every bucket except the bottom one is non-empty.
-10. **Bottom liveness** — a non-empty heap has a non-empty bottom bucket.
-11. **Empty characterisation** — the heap is empty iff there is exactly one empty bucket.
+10. **Liveness of non-bottom buckets** — every bucket except the bottom one is non-empty.
+11. **Bottom liveness** — a non-empty heap has a non-empty bottom bucket.
+12. **Empty characterisation** — the heap is empty iff there is exactly one empty bucket.
 
 ### What is deliberately *not* in the invariant
 
@@ -173,9 +178,13 @@ precondition; the project is verified with `runtimeExceptions:ban`), then delega
 
 `drainBottom()` is `@helper` and carries the full picture in its own contract:
 
-- **requires**: the whole bookkeeping invariant *plus* the element/pivot chain (L209–L212)
-  *plus* `0 < size_`;
-- **ensures**: the same invariant and chain *plus* `size_ == \old(size_) - 1`;
+- **requires**: the bookkeeping invariant and the element/pivot chain, **simplified under
+  `0 < size_`**: every live bucket is non-empty (`\forall b < nb; 1 <= lens[b]`). The general
+  clauses `(0 < size_ ==> 1 <= lens[nb-1])` and `(size_ == 0 <==> (nb == 1 && lens[0] == 0))`
+  collapse/vanish exactly when `0 < size_` is assumed, so the helper precondition states the
+  simplified form (`0 < size_` plus all-buckets-nonempty);
+- **ensures**: the general invariant and chain (post-state `size_` may be 0) *plus*
+  `size_ == \old(size_) - 1`;
 - **assignable**: every counter, every array reference, and every array content it touches.
 
 `@helper` suspends KeY's implicit "preserve the class invariant" obligation; the explicit
@@ -183,10 +192,12 @@ pre/postcondition carries it instead, so `pop()` re-establishes the invariant th
 contract. This is the mechanism that keeps the element-level chain usable without putting it in
 the class invariant.
 
-**Loops.** The outer `while (lens[nb-1] > 1)` invariant restates the full invariant and chain,
-records `size_ == origSize && 0 < origSize` (a snapshot, because `\old` is not allowed in loop
-invariants), keeps `1 <= lens[nb-1]`, and `decreases lens[nb-1]` — termination is tied to the
-bottom bucket shrinking. Four inner loops (copy the bottom bucket into `b`; the "nothing moved"
+**Loops.** The outer `while (lens[nb-1] > 1)` invariant restates the invariant and chain, records
+`0 <= np` and `size_ == origSize && 0 < origSize` (a snapshot, because `\old` is not allowed in
+loop invariants), keeps every bucket non-empty (merged into the per-bucket quantifier:
+`1 <= lens[b]` — under `size_ == origSize && 0 < origSize` the old conditional clauses were
+vacuous/redundant), and `decreases lens[nb-1]` — termination is tied to the bottom bucket
+shrinking. Four inner loops (copy the bottom bucket into `b`; the "nothing moved"
 shift; write the kept prefix back; write the moved elements back) each carry an invariant with
 their prefix-preservation `\forall` and an exact `assignable`.
 
@@ -209,15 +220,15 @@ needed for the array read:
 
 ```
 0 <= lo && lo <= hi && hi <= np
-&& np < pivots.length                                   // pivots[mid] is in bounds
+&& np <= pivots.length                                  // pivots[mid] is in bounds
 && (\forall int i; 0 <= i && i < lo; pivots[i] > x)
 && (hi < np ==> pivots[hi] <= x)
 && (\forall int i; 0 <= i && i + 1 < np; pivots[i] >= pivots[i + 1]);
 decreases hi - lo;
 ```
 
-`np < pivots.length` holds at entry and is preserved (the loop changes neither `np` nor `pivots`);
-it is implied by the class invariant (`pivots.length >= nb`, `nb == np + 1`) but is restated here
+`np <= pivots.length` holds at entry and is preserved (the loop changes neither `np` nor `pivots`);
+it is implied directly by the class invariant's `pivots.length >= np` and is restated here
 because the prover does not always carry it into the loop body — without it the
 *Index Out of Bounds* branch for `pivots[mid]` stays open. The body also carries a test assertion
 
@@ -288,8 +299,8 @@ ensures 1 <= \result && \result <= len;
 ensures (\forall int j; 0 <= j && j < \result; b[j] >= \old(b[pidx]));
 ensures (\forall int j; 0 <= j && j < len - \result; moved[j] <= \old(b[pidx]));
 ensures (\forall int v;  /* multiset split conservation */ );
-ensures (\forall int j; 0 <= j && j < len;
-         \old(b[j]) < \old(b[pidx]) ==> \result < len);
+ensures (\exists int j; 0 <= j && j < len; \old(b[j]) < \old(b[pidx]))
+        ==> \result < len;
 ```
 
 `partition` splits `b[0..len)` around the pivot `b[pidx]`: the kept prefix `b[0..\result)` holds
@@ -375,3 +386,39 @@ The remaining obligations fall into two families (full breakdown, with line refe
 On the standard profile there are **no JML well-definedness proof obligations** in this setup
 (the bundled prover jar contains no WD profile). The null-disjunction goals are still open KeY
 goals; calling them a null-hygiene artifact is a diagnostic reading, not a discharge.
+
+---
+
+## 7. Specification defects corrected on 2026-12-16
+
+A re-audit of the JML against the implementation and the helper contracts found and fixed:
+
+1. **Wrong loop variable in two `growBucketArray` loop invariants.** The invariant for the loop
+   over `bb2` wrote `bb1` in every formula and in `decreases`, and the invariant for the loop over
+   `bb3` wrote `bb2`. Both referred to the previous loop's (out-of-scope) variable, so the
+   invariant did not constrain the actual induction variable and the initial-validity obligation
+   was false in general. Fixed to `bb2` and `bb3`.
+2. **Vacuous/redundant clauses in `drainBottom`'s helper contract.** Under the precondition
+   `0 < size_`, `(0 < size_ ==> 1 <= lens[nb-1])` is just `1 <= lens[nb-1]`, and
+   `(size_ == 0 <==> (nb == 1 && lens[0] == 0))` reduces to `!(nb == 1 && lens[0] == 0)` (and is
+   implied by the other liveness facts). The same happened in the outer loop invariant under
+   `size_ == origSize && 0 < origSize`. Both blocks now state the per-bucket fact `1 <= lens[b]`
+   directly; under the precondition every live bucket is non-empty.
+3. **Missing `0 <= np` in the `drainBottom` loop invariant.** The requires and ensures carry
+   `0 <= np && nb == np + 1`, but the loop invariant stated only `nb == np + 1`. Without
+   `0 <= np`, the post-loop `if (np > 0) … else lens[0] = 0` cannot conclude `np == 0` in the
+   else branch. Added.
+4. **Inconsistent pivot capacity bound.** The class invariant claimed `pivots.length >= nb`, while
+   `drainBottom`'s helper requires/ensures and `isHealthy()` use `pivots.length >= np`. The
+   implementation only maintains `pivots.length >= np`: `drainBottom` grows `pivots` when
+   `np >= pivots.length` *before* writing `pivots[np]`, so after the increment `np <= pivots.length`
+   holds, while `nb = np + 1` can exceed `pivots.length` transiently in the loop and on the
+   `movedLen == 0` early return. The class invariant now states `pivots.length >= np` (matching the
+   helper contract and `isHealthy`), and `classify`'s loop invariant was relaxed from
+   `np < pivots.length` to `np <= pivots.length` (which still gives `mid < pivots.length` for
+   `mid < hi <= np`).
+5. **Progress clause of `partition`.** The clause was written
+   `(\forall int j; 0 <= j && j < len; \old(b[j]) < \old(b[pidx]) ==> \result < len)`; since
+   the consequent does not mention `j`, this only says something because `len > 1` makes the domain
+   non-empty. Rewritten with the intended explicit existential:
+   `(\exists int j; 0 <= j && j < len; \old(b[j]) < \old(b[pidx])) ==> \result < len`.

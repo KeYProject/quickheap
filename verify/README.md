@@ -258,7 +258,7 @@ are not visibly present in the saved residual; the reading is a diagnostic inter
 proof, so the goal remains open.
 
 `classify`'s *Index Out of Bounds* branch for `pivots[mid]` was closed by carrying
-`np < pivots.length` in the loop invariant and adding the test assertion
+`np <= pivots.length` in the loop invariant (the class invariant gives `pivots.length >= np`) and adding the test assertion
 `//@ assert lo <= mid && mid < hi && mid < pivots.length;` (both discharged); the four remaining
 `classify` goals in this sample carry the null-disjunction shape (classification, not discharge).
 

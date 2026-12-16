@@ -147,7 +147,7 @@ clauses are proved modulo the class-invariant hypothesis.
 | `\result < np ==> pivots[\result] <= x && earlier > x` | **PROVED** (normal form only) |
 
 **Specification gap (minor):** no `requires`; the contract relies on the class invariant for
-`np < pivots.length`. A reusable `classify` would need that `requires`.
+`pivots.length >= np`. A reusable `classify` would need that `requires`.
 
 ---
 
@@ -175,18 +175,19 @@ is absent from the contract. Closing this row must **not** be reported as "pop i
 
 ## 5. `appendToBucket(int b, int x)` — open, 22 goals
 
-Contract (current `main` lines 459–475):
+Contract (current `main` lines 452–470):
 
 | Line | Clause | Status |
 |---:|---|---|
-| 463 | `size_ == \old(size_) + 1` | **PROVED** (via `splitSizeAt`); only in the aggregate goal |
-| 464 | `lens[b] == \old(lens[b]) + 1` | **PROVED**; only in the aggregate goal |
-| 465 | `bucketData[bucketStart[b] + \old(lens[b])] == x` | **PROVED**; only in the aggregate goal |
-| 466 | prefix preservation `(\forall j < \old(lens[b]); …)` | **FUNCTIONAL** (1 goal: prefix alone; 4 mixed) |
-| 468 | other buckets `(\forall b2 != b; lens[b2] == \old(lens[b2]))` | **FUNCTIONAL** (1 goal: other-lens alone; 4 mixed) |
-| 470 | multiset `(\forall v; count(v) == \old(count(v)) + (v == x ? 1 : 0))` | **FUNCTIONAL** (8 goals) |
+| 456 | `size_ == \old(size_) + 1` | **PROVED** (via `splitSizeAt`); only in the aggregate goal |
+| 457 | `lens[b] == \old(lens[b]) + 1` | **PROVED**; only in the aggregate goal |
+| 458 | `bucketData[bucketStart[b] + \old(lens[b])] == x` | **PROVED**; only in the aggregate goal |
+| 459 | prefix preservation `(\forall j < \old(lens[b]); …)` | **FUNCTIONAL** (1 goal: prefix alone; 4 mixed) |
+| 461 | other buckets `(\forall b2 != b; lens[b2] == \old(lens[b2]))` | **FUNCTIONAL** (1 goal: other-lens alone; 4 mixed) |
+| 463 | multiset `(\forall v; count(v) == \old(count(v)) + (v == x ? 1 : 0))` | **FUNCTIONAL** (8 goals) |
 
-Measured attribution of the 22 goals:
+Measured attribution of the 22 goals (the cited line numbers are from the 2026-12-14 proof run,
+seven lines higher than the current source; the clause text is unchanged):
 
 | Goals | `ensures` line(s) cited | Reading |
 |---|---|---|
@@ -253,9 +254,13 @@ Two corrections to earlier notes, both measured:
   fresh-array aliasing) causes the append residual is contradicted by the proof tree. The fixed
   `KEY_GUARD_S=120` cap, not the specification, is currently hiding the hard branch.
 - **The frame is not defective.** `assignable size_, lens[*], bucketData, bucketData[*],
-  bucketStart, bucketCap` is sufficient: in KeY an array-typed field in `assignable` covers the
-  array's elements. Adding the explicit `bucketStart[*], bucketCap[*]` was measured and is
-  *worse*: append 22 → 29, push 96 → 98.
+  bucketStart, bucketCap` is sufficient, but *not* for the earlier stated reason: in JML/KeY
+  `assignable bucketStart` denotes the **field**, not its elements `bucketStart[*]`. It is adequate
+  because `growBucketArray` only reassigns the three reference fields (`bucketData`,
+  `bucketStart`, `bucketCap`) and never stores into elements of the old `bucketStart`/`bucketCap`;
+  the only element stores in `appendToBucket` are into `bucketData[*]` and `lens[*]`, both listed.
+  Adding the explicit `bucketStart[*]`, `bucketCap[*]` is unnecessary and was measured *worse*:
+  append 22 → 29, push 96 → 98.
 
 **Missing clause:** the element/pivot chain is not a postcondition, so callers cannot compose
 the chain through `appendToBucket` (see §10).
@@ -323,9 +328,11 @@ does not help: 16 → **17** goals (the assert becomes its own goal).
 
 ## 8. `drainBottom()` — open, 164 goals
 
-Measured: 4 871 goal mentions of the `ensures` block (current line 226) and 9 243 mentions of the
-full structural `requires` (line 200); 114 mentions of the loop invariant (line 253) and 123 of
+Measured: 4 871 goal mentions of the `ensures` block (proof-run line 226) and 9 243 mentions of
+the full structural `requires` (line 200); 114 mentions of the loop invariant (line 253) and 123 of
 the `assignable` block (line 278). No `heapAfter` terms, 42 `length(…)` side conditions.
+(After the 2026-12-16 specification corrections these blocks are at lines 223/200/250/271; the
+clauses are unchanged apart from the simplification described in docs/jml-specification.md §7.)
 
 | Clause group | Status |
 |---|---|
@@ -365,10 +372,11 @@ block (487). All five postcondition clauses are in the residual; none is proved.
 
 Two notes:
 
-- The progress clause is written `(\forall int j; 0 <= j && j < len; \old(b[j]) < p ==>
-  \result < len)`. Because `1 < len` the domain is non-empty, so this is *logically* the intended
-  `(\exists j …) ==> …`. It is correct but reads as a typo; an explicit `\exists` would state the
-  intent.
+- The progress clause was written `(\forall int j; 0 <= j && j < len; \old(b[j]) < p ==>
+  \result < len)`. Because `1 < len` the domain is non-empty, so this was *logically* the intended
+  `(\exists j …) ==> …`, but it reads as a typo. On 2026-12-16 it was rewritten with the explicit
+  existential: `(\exists int j; 0 <= j && j < len; \old(b[j]) < \old(b[pidx])) ==> \result < len`
+  (see docs/jml-specification.md §7).
 - The multiset conservation needs the array-level kept/moved split, which `splitCountAt` does not
   provide (that lemma is about the heap's buckets, not this array). A dedicated
   `partition` prefix/suffix split is the missing lemma here.
@@ -385,7 +393,7 @@ Two notes:
 | 10 pairwise array inequalities | **PROVED** | normal-form hypothesis (10 disjuncts per goal) |
 | `0 <= np && nb == np + 1` | **PROVED** | **PROVED** / bookkeeping |
 | `bucketStart.length == bucketCap.length == lens.length` | **PROVED** | **FUNCTIONAL** (grow) |
-| `bucketStart.length >= nb && pivots.length >= nb` | **PROVED** | **FUNCTIONAL** (grow) |
+| `bucketStart.length >= nb && pivots.length >= np` | **PROVED** | **FUNCTIONAL** (grow) |
 | per-bucket `0 <= bucketStart[b]`, `0 < bucketCap[b]`, `0 <= lens[b] <= bucketCap[b]`, inside arena | **PROVED** | **FUNCTIONAL** (append/grow/drain) |
 | region separation | **PROVED** | **FUNCTIONAL** (grow/drain) |
 | `pivots` non-increasing | **PROVED** | **FUNCTIONAL** (drain) |
