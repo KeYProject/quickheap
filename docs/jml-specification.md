@@ -357,13 +357,12 @@ Every loop has a `decreases` clause and an invariant that is strong enough to be
 
 ## 6. Verification status and remaining obligations
 
-The KeY gate (standard `Java Profile`, `verify/verify.sh`) reports **9 of 16 gate rows** closed:
-the 7/14 heap contracts (both constructors, `size`, `isEmpty`, `growPivotCapacity`,
-`growBucketCapacity`, and `randomIndex`, the last via a documented arithmetic lemma layer: range
-facts for `jmod`/`jdiv` and a **use-specific** unsigned-shift instance, supplied as
-`userTaclets1` problem taclets) plus the `splitSizeAt` and `splitCountAt` bsum-split lemmas. The
-general unsigned-shift rule as written lacks a shift-count guard and is unsound in general; see
-the trust-layer note in [`../verify/README.md`](../verify/README.md). The Lean model is in
+The KeY gate (standard `Java Profile`, `verify/verify.sh`) reports **10 of 16 gate rows**
+closed: 8/14 heap contracts (both constructors, `size`, `isEmpty`, `classify`,
+`growPivotCapacity`, `growBucketCapacity`, `randomIndex`) plus the `splitSizeAt` and
+`splitCountAt` bsum-split lemmas. Since 2026-12-16 no user taclets are loaded: the former
+arithmetic trust layer contained false rules and was removed (see the top-level README, "Sound
+gate"). The Lean model is in
 [`../verify/lean/QuickHeapResiduals.lean`](../verify/lean/QuickHeapResiduals.lean).
 
 The remaining obligations fall into two families (full breakdown, with line references, in

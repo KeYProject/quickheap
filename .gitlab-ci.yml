@@ -4,7 +4,7 @@
 # (100% branch coverage, no exclusions).
 #
 # `verify` runs the honest KeY gate. It is non-blocking while the gate is red
-# (currently 7/14 contracts closed). Flip `allow_failure` to false once every
+# (currently 10/16 gate rows closed). Flip `allow_failure` to false once every
 # contract in verify/contracts.list is closed.
 
 stages:

@@ -8,9 +8,11 @@ Williams, ESA 2026, arXiv:2604.25681; derived from the QuickHeap of Navarro &amp
 The code is written for Java 11, uses only primitives and plain arrays (no generics, lambdas, or
 library collections), and is annotated with **JML specifications** so its functional correctness
 can be checked with the **KeY** interactive theorem prover. **The verification is partial:
-7 of 14 heap contracts and the `splitSizeAt`/`splitCountAt` lemmas are closed (9 of 16 gate
-rows)** (both constructors, `size`, `isEmpty`, `growPivotCapacity`, `growBucketCapacity`,
-`randomIndex`, and the two split lemmas). **No element-moving contract is closed**: `push`,
+8 of 14 heap contracts and the `splitSizeAt`/`splitCountAt` lemmas are closed (10 of 16 gate
+rows)** (both constructors, `size`, `isEmpty`, `classify`, `growPivotCapacity`,
+`growBucketCapacity`, `randomIndex`, and the two split lemmas). Since 2026-12-16 the gate uses
+**no user-supplied taclets**: the former arithmetic "trust layer" was unsound and has been removed
+(see below). **No element-moving contract is closed**: `push`,
 `appendToBucket`, `partition`, `growBucketArray`, `drainBottom`, and `pop` are open. In
 particular, `pop`'s current contract only states `size_ == \old(size_) - 1` (and that proof is
 open); it does not specify that the returned value is a minimum or that exactly one occurrence was
@@ -55,7 +57,7 @@ The build uses **JUnit 6.1.3** and **JaCoCo 0.8.12**. `./gradlew check` enforces
 coverage of the production code (no exclusions, threshold `COVEREDRATIO = 1.0` for `BRANCH`).
 
 CI (`.gitlab-ci.yml`) runs `./gradlew check` as a **blocking** `test` job and the KeY gate as a
-**non-blocking** `verify` job while the gate is still red (9/16 gate rows; 7/14 heap contracts).
+**non-blocking** `verify` job while the gate is still red (10/16 gate rows; 8/14 heap contracts).
 Flip `allow_failure` on `verify`
 once every contract in `verify/contracts.list` is closed.
 
@@ -71,7 +73,7 @@ bash verify/verify.sh                       # honest matrix, 150k steps / 120 s 
 KEY_MAX_STEPS=150000 KEY_GUARD_S=120 bash verify/verify.sh   # same run, spelled out explicitly
 ```
 
-The script exits non-zero while any contract is open (currently 9/16 gate rows closed), so a failing run is
+The script exits non-zero while any contract is open (currently 10/16 gate rows closed), so a failing run is
 the expected outcome today. Only its `KEY_RESULT` lines and exit status are authoritative;
 timings and residual goal counts quoted in prose are samples and vary by machine, engine build,
 step budget, and timeout.
@@ -90,19 +92,41 @@ step budget, and timeout.
   — open-goal classification and Z3-verdict diagnostics.
 * `verify/scripts/<theorem>.pscript` — optional per-theorem tactic scripts (none currently).
 
-### Verification status (authoritative, 2026-12-14)
+### Sound gate (2026-12-16)
+
+The former trust layer in `verify/project.key` (user taclets for `jmod`/`jdiv` ranges and an
+unsigned-shift fact) contained two **false** rules: `jmod_ge_zero` (`m >= 1 -> 0 <= jmod(x,m)`;
+KeY's `jmod` is Java `%`, negative for a negative dividend) and `unsigned_shift_non_negative`
+(false for shift distance 0). With them loaded, KeY closed the false contract
+`requires -3 < x && x < 0; ensures x % 3 >= 0`. Every proof produced with that load file was
+therefore untrustworthy. Changes:
+
+* the `\rules` block is gone; every row is proved with KeY's own rule base only;
+* `NON_LIN_ARITH_DEF_OPS` replaces `NON_LIN_ARITH_NONE` (KeY's own `/`, `%` reasoning);
+* `randomIndex` returns `Math.floorMod(r, len)` (identical at run time since `r >= 0`); its range
+  follows from the JavaRedux contract of `floorMod`;
+* pivot sortedness is stated **pairwise** (`\forall i <= j < np; pivots[i] >= pivots[j]`)
+  instead of only for neighbours; the neighbour form needs induction, which is why `classify`
+  was open (its residual was a genuine functional goal, not a null side condition);
+* read-only loops and the split lemmas use `assignable \strictly_nothing`, so a call does not
+  anonymise the heap;
+* `verify/contracts.list` may carry a third column of per-row **strategy** overrides
+  (`KEY=VALUE,...`, only `*_OPTIONS_KEY*` keys; taclet options are never overridable), and
+  `verify.sh` runs rows in parallel (`KEY_JOBS`, default `nproc`).
+
+### Verification status (authoritative, 2026-12-16)
 
 This table is the **status of record**; [`verify/README.md`](verify/README.md) carries the
 supporting evidence, settings findings, and residual analysis. Every contract is proved fresh
 through KeY's `Proof.closed()` gate with the in-repo `key-cli` (KeY 3.1.0-dev; default
-`KEY_MAX_STEPS=150000`, 120 s per-contract timeout). **9 of 16 gate rows are closed: the 7 heap
+`KEY_MAX_STEPS=150000`, 120 s per-contract timeout). **10 of 16 gate rows are closed: the 8 heap
 rows below plus the `splitSizeAt` and `splitCountAt` lemmas.** Rows are proven by canonical contract name as listed in
 [`verify/contracts.list`](verify/contracts.list).
 
 A 2026-12-14 static-core verification spike intended to raise this number was a **no-go**: static
 methods still left array-parameter null goals, the `bsum`/snapshot family did not close, and the
-arithmetic facts did not close without the custom trusted layer. The **heap status remains 7/14**;
-the later `splitSizeAt`/`splitCountAt` lemmas bring the gate to **9/16**; see
+arithmetic facts did not close without the custom trusted layer. The heap status after the spike was 7/14
+(9/16 with the split lemmas); the sound-gate changes of 2026-12-16 brought it to **8/14 (10/16)**; see
 [`docs/superpowers/specs/2026-12-14-static-core-spike-result.md`](docs/superpowers/specs/2026-12-14-static-core-spike-result.md).
 
 | Contract | Status |
@@ -113,10 +137,10 @@ the later `splitSizeAt`/`splitCountAt` lemmas bring the gate to **9/16**; see
 | `isEmpty()` | ✅ closed |
 | `growPivotCapacity()` | ✅ closed |
 | `growBucketCapacity()` | ✅ closed |
-| `randomIndex(int)` | ✅ closed (needs the documented arithmetic lemma layer) |
+| `randomIndex(int)` | ✅ closed (no user taclets; `Math.floorMod` library contract) |
+| `classify(int)` | ✅ closed (pairwise pivot sortedness) |
 | `splitSizeAt(int)` (verification lemma) | ✅ closed (one-step `bsum` size split; used by `appendToBucket`) |
 | `splitCountAt(int)` (verification lemma) | ✅ closed (one-step `bsum` multiset-count split; used by `appendToBucket`) |
-| `classify(int)` | ❌ open |
 | `push(int)` | ❌ open |
 | `appendToBucket(int,int)` | ❌ open |
 | `partition(int[],int,int,int[])` | ❌ open |
@@ -133,12 +157,8 @@ Interpretation:
   [`QuickHeap.java`](src/main/java/edu/kit/quickheap/QuickHeap.java) states only the size
   decrease. It says nothing about the returned value or about element preservation, and its proof
   is open. The `drainBottom()` helper carries a richer contract, but that proof is open too.
-* `randomIndex` is closed only because of a trusted, problem-specific arithmetic taclet layer
-  (range facts for `jmod`/`jdiv` plus a use-specific unsigned-shift fact, attached as
-  `userTaclets1` rules in
-  `verify/project.key`); see
-  [`verify/README.md`](verify/README.md#lemma--trust-layer-user-taclets-2026-11-21). These
-  lemmas are not re-proved by this pipeline.
+* `randomIndex` is closed with KeY's standard rule base; the earlier trusted taclet layer was
+  unsound and is removed.
 * `classify` and `pop` leave an **open goal** whose succedent is a null disjunction
   (`bucketStart = null ∨ … ∨ self = null`) while the antecedent carries `created(...) = TRUE` /
   `wellFormed(heap)` facts. Reading that as "the branch assumes the fields are non-null, so this is

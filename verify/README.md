@@ -169,7 +169,14 @@ saturates. Raising `KEY_GUARD_S` will not close them. The blockers are two engin
 `assignable \nothing` methods); the evidence and the six measured placement variants are in
 [`docs/verification/unproven-clauses.md` → §14](../docs/verification/unproven-clauses.md).
 
-## Lemma / trust layer (user taclets, 2026-11-21)
+## Lemma / trust layer (user taclets, 2026-11-21) — WITHDRAWN 2026-12-16
+
+> **Withdrawn: unsound.** `jmod_ge_zero` is false for negative `x` (KeY's `jmod` is Java `%`,
+> see `jmod(-a,d) = -jmod(a,d)` in KeY's `intDiv.key`), and `unsigned_shift_non_negative` is
+> false for shift distance 0. With the layer loaded KeY closed the false contract
+> `requires -3 < x && x < 0; ensures x % 3 >= 0`. The `\rules` block has been deleted from
+> `verify/project.key`; `randomIndex` now closes without it (see the top-level README, "Sound
+> gate"). The text below is kept as history only.
 
 The residual goals of the open contracts are KeY-internal fragments the automatic strategy cannot
 discharge (root-cause deep dive below). Two families matter: **arithmetic refutations**

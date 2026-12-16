@@ -11,6 +11,7 @@
 # Applications, §5.2 vocabulary has no step key) is taken from KEY_MAX_STEPS via a patched
 # copy of project.key — the canonical file is never modified at runtime. Per-contract
 # proof-search timeout is KEY_GUARD_S seconds (timed_out => exit 2, reported as open).
+# Rows run in parallel, at most KEY_JOBS at a time (default: nproc; KEY_JOBS=1 = sequential).
 #
 # Saved proofs land in verify/proofs/<theorem>.proof for every row: a closed proof for a
 # closed contract, and a partial proof (header '// KEY_PROOF_STATUS open <n>') otherwise.
@@ -73,12 +74,36 @@ for line in open(sys.argv[1], errors="ignore"):
 PY
 }
 
-IFS=$'\t'
-while read -r name theorem; do
-  case "$name" in ''|\#*) continue;; esac
-  echo "== proving $theorem =="
+JOBS="${KEY_JOBS:-$(nproc 2>/dev/null || echo 1)}"
+
+# Prove one row; writes "<theorem>\t<status>\t<secs>\t<name>" to $PROOF_DIR/.row-<theorem>.tsv
+# and a human-readable report to $PROOF_DIR/.row-<theorem>.txt (printed in list order later).
+prove_row() {
+  local name="$1" theorem="$2" overrides="${3:-}"
+  local RUNLOG PROOF OUTPUT RC PARSED STATUS SECS REPORT ROW_KEY kv k v
   RUNLOG="$(mktemp)"
+  # Per-row strategy overrides (column 3: KEY=VALUE[,KEY=VALUE...]). Only proof-search
+  # strategy options (*_OPTIONS_KEY*) may be overridden; they steer the automatic search and
+  # cannot change the logic. Taclet options ("Choice") are fixed for every row.
+  ROW_KEY="$RUN_KEY"
+  if [ -n "$overrides" ]; then
+    ROW_KEY="$(mktemp --suffix=.key)"
+    cp "$RUN_KEY" "$ROW_KEY"
+    IFS=',' read -ra kvs <<< "$overrides"
+    for kv in "${kvs[@]}"; do
+      k="${kv%%=*}"; v="${kv#*=}"
+      if ! [[ "$k" =~ ^[A-Z0-9_]*OPTIONS_KEY[0-9]*$ && "$v" =~ ^[A-Z0-9_]+$ ]] \
+         || ! grep -q "\"$k\" : " "$ROW_KEY"; then
+        echo "== proving $theorem ==" > "$PROOF_DIR/.row-$theorem.txt"
+        echo "   ERROR (bad override '$kv')" >> "$PROOF_DIR/.row-$theorem.txt"
+        printf '%s\terror\t0\t%s\n' "$theorem" "$name" > "$PROOF_DIR/.row-$theorem.tsv"
+        rm -f "$ROW_KEY" "$RUNLOG"; return
+      fi
+      sed -i "s/\"$k\" : \"[A-Z0-9_]*\"/\"$k\" : \"$v\"/" "$ROW_KEY"
+    done
+  fi
   PROOF="$PROOF_DIR/$theorem.proof"
+  REPORT="$PROOF_DIR/.row-$theorem.txt"
   rm -f "$PROOF"
   set +e
   OUTPUT="$(timeout "$((GUARD_S + 90))" java -Xmx3g -jar "$CLI_JAR" prove \
@@ -86,7 +111,7 @@ while read -r name theorem; do
       --timeout "$TIMEOUT_MS" \
       --proof "$PROOF" \
       --save-partial \
-      "$RUN_KEY" 2>&1)"
+      "$ROW_KEY" 2>&1)"
   RC="$?"
   set -e
   printf '%s\n' "$OUTPUT" > "$RUNLOG"
@@ -99,27 +124,56 @@ while read -r name theorem; do
   if [ -z "$PARSED" ]; then
     STATUS="error"; SECS="0"
   fi
+  {
+    echo "== proving $theorem =="
+    case "$STATUS" in
+      closed) echo "   OK   ${SECS}s" ;;
+      open|timed_out) echo "   OPEN ($STATUS, ${SECS}s, exit $RC)" ;;
+      *)
+        echo "   ERROR (${SECS}s, exit $RC)"
+        echo "   -- tail of log --"
+        printf '%s\n' "$OUTPUT" | grep -aE 'KEY_ERROR|Error|Exception|errorMessage' | tail -4 | sed 's/^/   /'
+        ;;
+    esac
+  } > "$REPORT"
   case "$STATUS" in
-    closed)
-      printf '%s\tclosed\t%s\t%s\n' "$theorem" "$SECS" "$name" >> "$SUMMARY"
-      echo "   OK   ${SECS}s"
-      closed=$((closed + 1))
-      ;;
-    open|timed_out)
-      printf '%s\topen\t%s\t%s\n' "$theorem" "$SECS" "$name" >> "$SUMMARY"
-      echo "   OPEN ($STATUS, ${SECS}s, exit $RC)"
-      fail=1
-      ;;
-    *)
-      printf '%s\terror\t%s\t%s\n' "$theorem" "$SECS" "$name" >> "$SUMMARY"
-      echo "   ERROR (${SECS}s, exit $RC)"
-      echo "   -- tail of log --"
-      printf '%s\n' "$OUTPUT" | grep -aE 'KEY_ERROR|Error|Exception|errorMessage' | tail -4 | sed 's/^/   /'
-      fail=1
-      ;;
+    closed) ;;
+    open|timed_out) STATUS="open" ;;
+    *) STATUS="error" ;;
   esac
+  printf '%s\t%s\t%s\t%s\n' "$theorem" "$STATUS" "$SECS" "$name" > "$PROOF_DIR/.row-$theorem.tsv"
   rm -f "$RUNLOG"
+  [ "$ROW_KEY" != "$RUN_KEY" ] && rm -f "$ROW_KEY"
+  return 0
+}
+
+# Launch rows, at most $JOBS at a time (KEY_JOBS=1 gives the old sequential behaviour).
+rows=()
+IFS=$'\t'
+while read -r name theorem overrides; do
+  case "$name" in ''|\#*) continue;; esac
+  rows+=("$theorem")
+  rm -f "$PROOF_DIR/.row-$theorem.tsv" "$PROOF_DIR/.row-$theorem.txt"
+  while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do wait -n || true; done
+  prove_row "$name" "$theorem" "${overrides:-}" </dev/null &
 done < "$LIST"
+unset IFS
+wait
+
+for theorem in "${rows[@]}"; do
+  cat "$PROOF_DIR/.row-$theorem.txt" 2>/dev/null || echo "== proving $theorem ==
+   ERROR (no result)"
+  if [ -f "$PROOF_DIR/.row-$theorem.tsv" ]; then
+    cat "$PROOF_DIR/.row-$theorem.tsv" >> "$SUMMARY"
+  else
+    printf '%s\terror\t0\t?\n' "$theorem" >> "$SUMMARY"
+  fi
+  rm -f "$PROOF_DIR/.row-$theorem.tsv" "$PROOF_DIR/.row-$theorem.txt"
+done
+while IFS=$'\t' read -r t status _rest; do
+  [ "$status" = closed ] && closed=$((closed + 1))
+  [ "$status" != closed ] && fail=1
+done < "$SUMMARY"
 
 total=0; n_open=0; n_error=0
 IFS=$'\t'

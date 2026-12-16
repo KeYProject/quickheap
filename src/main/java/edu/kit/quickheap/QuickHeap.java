@@ -55,7 +55,7 @@ public class QuickHeap {
     //@        && bucketStart[b] + bucketCap[b] <= bucketData.length)
     //@   && (\forall int b; 0 <= b && b + 1 < nb;
     //@        bucketStart[b] + bucketCap[b] <= bucketStart[b + 1])
-    //@   && (\forall int i; 0 <= i && i + 1 < np; pivots[i] >= pivots[i + 1])
+    //@   && (\forall int i, j; 0 <= i && i <= j && j < np; pivots[i] >= pivots[j])
     //@   && size_ == (\sum int b; 0 <= b && b < nb; lens[b])
     //@   && (\forall int b; 0 <= b && b + 1 < nb; 1 <= lens[b])
     //@   && (0 < size_ ==> 1 <= lens[nb - 1])
@@ -211,7 +211,7 @@ public class QuickHeap {
       @            && bucketStart[b] + bucketCap[b] <= bucketData.length)
       @       && (\forall int b; 0 <= b && b + 1 < nb;
       @            bucketStart[b] + bucketCap[b] <= bucketStart[b + 1])
-      @       && (\forall int i; 0 <= i && i + 1 < np; pivots[i] >= pivots[i + 1])
+      @       && (\forall int i, j; 0 <= i && i <= j && j < np; pivots[i] >= pivots[j])
       @       && (\forall int b; 0 <= b && b < nb;
       @            (\forall int j; 0 <= j && j < lens[b];
       @              (b < np ==> (pivots[b] <= bucketData[bucketStart[b] + j]))
@@ -234,7 +234,7 @@ public class QuickHeap {
       @            && bucketStart[b] + bucketCap[b] <= bucketData.length)
       @       && (\forall int b; 0 <= b && b + 1 < nb;
       @            bucketStart[b] + bucketCap[b] <= bucketStart[b + 1])
-      @       && (\forall int i; 0 <= i && i + 1 < np; pivots[i] >= pivots[i + 1])
+      @       && (\forall int i, j; 0 <= i && i <= j && j < np; pivots[i] >= pivots[j])
       @       && (\forall int b; 0 <= b && b < nb;
       @            (\forall int j; 0 <= j && j < lens[b];
       @              (b < np ==> (pivots[b] <= bucketData[bucketStart[b] + j]))
@@ -261,7 +261,7 @@ public class QuickHeap {
           @        && bucketStart[b] + bucketCap[b] <= bucketData.length)
           @   && (\forall int b; 0 <= b && b + 1 < nb;
           @        bucketStart[b] + bucketCap[b] <= bucketStart[b + 1])
-          @   && (\forall int i; 0 <= i && i + 1 < np; pivots[i] >= pivots[i + 1])
+          @   && (\forall int i, j; 0 <= i && i <= j && j < np; pivots[i] >= pivots[j])
           @   && (\forall int b; 0 <= b && b < nb;
           @        (\forall int j; 0 <= j && j < lens[b];
           @          (b < np ==> (pivots[b] <= bucketData[bucketStart[b] + j]))
@@ -432,8 +432,8 @@ public class QuickHeap {
           @   && np <= pivots.length
           @   && (\forall int i; 0 <= i && i < lo; pivots[i] > x)
           @   && (hi < np ==> pivots[hi] <= x)
-          @   && (\forall int i; 0 <= i && i + 1 < np; pivots[i] >= pivots[i + 1]);
-          @ assignable \nothing;
+          @   && (\forall int i, j; 0 <= i && i <= j && j < np; pivots[i] >= pivots[j]);
+          @ assignable \strictly_nothing;
           @ decreases hi - lo;
           @*/
         while (lo < hi) {
@@ -483,7 +483,7 @@ public class QuickHeap {
     /** Verification lemma: one-step `bsum` split for the multiset count. */
     /*@ normal_behavior
       @   requires 0 <= b && b < nb;
-      @   assignable \nothing;
+      @   assignable \strictly_nothing;
       @   ensures (\forall int v;
       @       (\sum int b2; 0 <= b2 && b2 < nb;
       @         (\sum int i; 0 <= i && i < lens[b2];
@@ -503,7 +503,7 @@ public class QuickHeap {
     /** Verification lemma: one-step `bsum` split for the size bookkeeping. */
     /*@ normal_behavior
       @   requires 0 <= b && b < nb;
-      @   assignable \nothing;
+      @   assignable \strictly_nothing;
       @   ensures size_ == (\sum int i; 0 <= i && i < nb; lens[i])
       @       ==> size_ == (\sum int i; 0 <= i && i < b; lens[i])
       @           + lens[b]
@@ -670,7 +670,10 @@ public class QuickHeap {
     private int randomIndex(int len) {
         state = state * RNG_MULT + RNG_ADD;
         int r = (int) (state >>> 33);
-        return r % len;
+        // r is non-negative (upper 31 bits), so floorMod equals r % len at run time; floorMod
+        // is used because its range [0, len) follows from its library contract alone, without
+        // any fact about the (uninterpreted) unsigned shift.
+        return Math.floorMod(r, len);
     }
 
     /**
