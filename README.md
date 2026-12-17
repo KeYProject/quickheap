@@ -245,6 +245,29 @@ Interpretation (`QuickHeap`):
   an open row (`--save-partial`). The directory is git-ignored; files can be re-checked with
   `key-cli replay`, but the gate never trusts a stored proof.
 
+#### `QuickHeap` re-specification (in progress, not yet in the gate)
+
+The table above is the committed state. A re-specification modelled on `ClassicQuickHeap` is
+being worked out on a separate copy and is **not committed yet**; none of its results below count
+until they pass the gate.
+
+* **Ghost view.** A ghost sequence `elems` lists the keys bucket by bucket, and a ghost
+  sequence `off` gives each bucket's start in `elems`. The invariant is four model
+  predicates: `shape()` (arena layout, pairwise region separation, pivot order), `offs()` (offsets),
+  `coupled()` (arena ↔ `elems`) and `ranged()` (every key lies between its bucket's pivots).
+  `ranged()` is the element/pivot chain that the committed invariant had to leave out.
+* **`push` gets a full contract:** `\dl_seqPerm(elems, \seq_concat(\old(elems), \seq_singleton(x)))`.
+  It closes on the work copy, and so do `appendToBucket`, the store and length-bump steps
+  (`appendStep`, `storeAt`, `bump`) and the permutation and offset lemmas.
+* **Still open on the work copy:**
+  * one bucket-slice lemma (`bucketFacts`) and `growBucketArray` on the `push` path;
+  * `pop`, `drainBottom` and `partition`, which still have to be moved to the new invariant.
+* **What made the difference:**
+  * per-row `NON_LIN_ARITH_NONE`, which turns off nonlinear arithmetic;
+  * small `helper` steps whose contracts state exactly the predicates the next step needs;
+  * "free slot" facts stated as one-variable formulas without guards, so that KeY's
+    quantifier instantiation finds them.
+
 JML frames are exact in both classes (no `assignable \everything`). For example,
 `ClassicQuickHeap.push` = `a, a[*], first, last, s, s[*], elems`, and `QuickHeap.push` =
 `size_, lens[*], bucketData, bucketData[*], bucketStart, bucketCap`.
