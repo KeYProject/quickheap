@@ -6,7 +6,7 @@ This repository holds two QuickHeap priority queues over primitive `int` keys, a
 | Class | Layout | Verification |
 |-------|--------|--------------|
 | [`ClassicQuickHeap`](src/main/java/edu/kit/quickheap/ClassicQuickHeap.java) | original Navarro &amp; Paredes layout (*Algorithmica* 57:585–620, 2010): one array, a stack of pivot positions, in-place swaps | **fully verified: 24 of 24 contracts closed**, including the functional contracts of `push` and `pop` |
-| [`QuickHeap`](src/main/java/edu/kit/quickheap/QuickHeap.java) | *scalar SimdQuickHeap* layout (Breitling / Groot Koerkamp / Williams, ESA 2026, arXiv:2604.25681): flat bucket arena | partial: 7 of 16 gate rows closed; no element-moving contract is closed |
+| [`QuickHeap`](src/main/java/edu/kit/quickheap/QuickHeap.java) | *scalar SimdQuickHeap* layout (Breitling / Groot Koerkamp / Williams, ESA 2026, arXiv:2604.25681): flat bucket arena | partial: 11 of 17 gate rows closed; no element-moving contract is closed |
 
 **`ClassicQuickHeap` is the verified implementation.** Its abstract state is a ghost sequence
 `elems` of the stored keys:
@@ -88,7 +88,7 @@ KEY_LIST=/tmp/classic.list bash verify/verify.sh   # ClassicQuickHeap rows only:
 ```
 
 Rows run in parallel (`KEY_JOBS`, default `nproc`). The full matrix exits non-zero because the
-`QuickHeap` rows are still open (31 of 40 rows closed: all 24 `classic-*` rows plus 7 of 16
+`QuickHeap` rows are still open (35 of 41 rows closed: all 24 `classic-*` rows plus 11 of 17
 `QuickHeap` rows). Only its `KEY_RESULT` lines and exit status are authoritative;
 timings and residual goal counts quoted in prose are samples and vary by machine, engine build,
 step budget, and timeout.
@@ -146,9 +146,15 @@ overflow. Now every arithmetic operation wraps as in Java. Under this setting:
 
   The `push` precondition `elems.length < Integer.MAX_VALUE / 4` is what keeps `grow`'s
   `2 * n + 16` from wrapping.
-* **`QuickHeap` drops from 10 to 7 rows.** `classify` closes again with DEL+WP. `randomIndex`,
-  `growPivotCapacity`, and `growBucketCapacity` close only under the old setting and are counted
-  as open.
+* **`QuickHeap` first dropped from 10 to 7 rows, then recovered all of them.**
+  - `classify` closes again with DEL+WP.
+  - `growPivotCapacity` and `growBucketCapacity` were genuinely wrong under Java semantics:
+    `2 * length` wraps negative beyond 2³⁰, and `new int[n]` then throws. They now require
+    `length <= Integer.MAX_VALUE / 2`.
+  - `randomIndex` is now a `helper`: its only caller, `drainBottom`, is a helper too, and its
+    proof no longer re-proves the `\sum`-based invariant through 2⁶⁴-modular arithmetic.
+  - A new `accessible \inv` clause (row `inv-accessible`, proved) lists the fields the
+    invariant reads; `state` is not among them.
 * **`arithmeticSemanticsCheckingOF` was rejected.** It adds a no-overflow obligation to every
   operation, but the pivot generator in `randomIndex` *relies* on `long` wrap-around
   (`state * RNG_MULT + RNG_ADD`), so that obligation is false by design.
@@ -159,8 +165,8 @@ This table is the **status of record**. [`verify/README.md`](verify/README.md) h
 evidence. Every contract is proved fresh through KeY's `Proof.closed()` gate with the in-repo
 `key-cli` (KeY 3.1.0-dev; `KEY_MAX_STEPS=150000`, `KEY_GUARD_S=300` per row), with
 `intRules:javaSemantics`. Rows are proven by canonical contract name, as listed in
-[`verify/contracts.list`](verify/contracts.list). **The full gate closes 31 of 40 rows: all 24
-`ClassicQuickHeap` rows and 7 of 16 `QuickHeap` rows.**
+[`verify/contracts.list`](verify/contracts.list). **The full gate closes 35 of 41 rows: all 24
+`ClassicQuickHeap` rows and 11 of 17 `QuickHeap` rows.**
 
 #### `ClassicQuickHeap`: 24 / 24 closed
 
@@ -187,15 +193,14 @@ What the `ClassicQuickHeap` proofs do **not** cover:
   `Math.floorMod`. Details are in
   [`docs/classic-quickheap-verification.md`](docs/classic-quickheap-verification.md) §7.
 
-#### `QuickHeap` (SimdQuickHeap layout): 7 / 16 closed
+#### `QuickHeap` (SimdQuickHeap layout): 11 / 17 closed
 
 A 2026-12-14 static-core verification spike for this layout was a **no-go**; see
 [`docs/superpowers/specs/2026-12-14-static-core-spike-result.md`](docs/superpowers/specs/2026-12-14-static-core-spike-result.md).
 The sound-gate changes of 2026-12-16 brought it to 8/14 heap contracts (10/16 rows) under
 overflow-ignoring arithmetic. Work then moved to `ClassicQuickHeap`. Since 2026-12-17 the gate
-uses Java's real integer semantics: `classify` still closes (with a strategy override), but
-`randomIndex`, `growPivotCapacity`, and `growBucketCapacity` close **only** under the older
-overflow-ignoring setting and are counted as open.
+uses Java's real integer semantics; all 10 rows close again (see the section on Java integer
+semantics above), and the new `accessible \inv` row makes 11.
 
 | Contract | Status |
 |----------|--------|
@@ -203,9 +208,10 @@ overflow-ignoring setting and are counted as open.
 | `QuickHeap()` (default constructor) | ✅ closed |
 | `size()` | ✅ closed |
 | `isEmpty()` | ✅ closed |
-| `growPivotCapacity()` | ❌ open under Java semantics (closed when overflow is ignored) |
-| `growBucketCapacity()` | ❌ open under Java semantics (closed when overflow is ignored) |
-| `randomIndex(int)` | ❌ open under Java semantics (closed when overflow is ignored) |
+| `growPivotCapacity()` | ✅ closed (requires `pivots.length <= Integer.MAX_VALUE / 2`) |
+| `growBucketCapacity()` | ✅ closed (requires `bucketStart.length <= Integer.MAX_VALUE / 2`) |
+| `randomIndex(int)` | ✅ closed (`helper`; `Math.floorMod` library contract) |
+| `accessible \inv` | ✅ closed (dependency contract; `state` excluded) |
 | `classify(int)` | ✅ closed (pairwise pivot sortedness) |
 | `splitSizeAt(int)` (verification lemma) | ✅ closed (one-step `bsum` size split; used by `appendToBucket`) |
 | `splitCountAt(int)` (verification lemma) | ✅ closed (one-step `bsum` multiset-count split; used by `appendToBucket`) |

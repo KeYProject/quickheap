@@ -7,7 +7,7 @@ edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::push(int)].JML normal_b
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::appendToBucket(int,int)].JML normal_behavior operation contract.0	appendToBucket
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::partition([I,int,int,[I)].JML normal_behavior operation contract.0	partition
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::pop()].JML normal_behavior operation contract.0	pop-structure
-edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growBucketCapacity()].JML normal_behavior operation contract.0	growBucketCapacity
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growBucketCapacity()].JML normal_behavior operation contract.0	growBucketCapacity	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::size()].JML normal_behavior operation contract.0	size
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::randomIndex(int)].JML normal_behavior operation contract.0	randomIndex
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growBucketArray(int)].JML normal_behavior operation contract.0	growBucketArray
@@ -17,6 +17,7 @@ edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::classify(int)].JML norm
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::isEmpty()].JML normal_behavior operation contract.0	isEmpty
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::splitSizeAt(int)].JML normal_behavior operation contract.0	splitSizeAt
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::splitCountAt(int)].JML normal_behavior operation contract.0	splitCountAt
+edu.kit.quickheap.QuickHeap[java.lang.Object::$inv()].JML accessible clause.0	inv-accessible
 # ClassicQuickHeap (Navarro-Paredes layout): the verified implementation
 edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::ClassicQuickHeap(long)].JML normal_behavior operation contract.0	classic-ctor-seeded
 edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::ClassicQuickHeap()].JML normal_behavior operation contract.0	classic-ctor-default

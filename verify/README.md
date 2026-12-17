@@ -4,12 +4,13 @@
 
 The authoritative contract table is
 [`README.md` → Verification status](../README.md#verification-status-authoritative-2026-12-17).
-**The full gate closes 31 of 40 rows**, with Java's real integer semantics
+**The full gate closes 35 of 41 rows**, with Java's real integer semantics
 (`intRules:javaSemantics`, since 2026-12-17):
 - all 24 `classic-*` rows: `ClassicQuickHeap` is fully verified, including the functional
   contracts of `push` and `pop`;
-- 7 of 16 rows for the older `QuickHeap` layout. `randomIndex`, `growPivotCapacity`, and
-  `growBucketCapacity` closed only under the former `arithmeticSemanticsIgnoringOF` setting.
+- 11 of 17 rows for the older `QuickHeap` layout. The open rows are its six element-moving
+  contracts. The grow methods needed length preconditions under Java semantics, because
+  `2 * length` can wrap.
 
 Since 2026-12-16 no row uses user taclets (see the WITHDRAWN trust-layer section below). This file
 is the supporting evidence: CLI reference, settings findings, per-contract residual analysis, and

@@ -60,6 +60,8 @@ public class QuickHeap {
     //@   && (\forall int b; 0 <= b && b + 1 < nb; 1 <= lens[b])
     //@   && (0 < size_ ==> 1 <= lens[nb - 1])
     //@   && (size_ == 0 <==> (nb == 1 && lens[0] == 0));
+    //@ accessible \inv: bucketData, bucketData[*], bucketStart, bucketStart[*], bucketCap,
+    //@   bucketCap[*], lens, lens[*], pivots, pivots[*], nb, np, size_;
     // NOTE (KeY WD constraint, established 2026-11-15): the element/pivot chain
     //   (\forall b < nb; \forall j < lens[b]; pivots[b] <= bucketData[bucketStart[b]+j]
     //    <= pivots[b-1]) is intentionally NOT part of this class invariant. KeY's
@@ -606,6 +608,7 @@ public class QuickHeap {
     /** Doubles the outer bucket bookkeeping arrays, preserving live entries. */
     /*@ private normal_behavior
       @   requires bucketStart != null && bucketCap != null && lens != null;
+      @   requires bucketStart.length <= Integer.MAX_VALUE / 2;
       @   assignable bucketStart, bucketCap, lens;
       @   ensures bucketStart.length == 2 * \old(bucketStart.length)
       @       && bucketCap.length == 2 * \old(bucketCap.length)
@@ -640,6 +643,7 @@ public class QuickHeap {
 
     /** Doubles the pivot array, preserving the live pivots. */
     /*@ private normal_behavior
+      @   requires pivots.length <= Integer.MAX_VALUE / 2;
       @   assignable pivots;
       @   ensures pivots.length == 2 * \old(pivots.length);
       @   ensures nb == \old(nb) && np == \old(np) && size_ == \old(size_);
@@ -667,7 +671,7 @@ public class QuickHeap {
     //@   requires 1 <= len;
     //@   assignable state;
     //@   ensures 0 <= \result && \result < len;
-    private int randomIndex(int len) {
+    private /*@ helper @*/ int randomIndex(int len) {
         state = state * RNG_MULT + RNG_ADD;
         int r = (int) (state >>> 33);
         // r is non-negative (upper 31 bits), so floorMod equals r % len at run time; floorMod
