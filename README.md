@@ -14,11 +14,11 @@ This repository holds two QuickHeap priority queues over primitive `int` keys, a
 - `pop()` ensures `\dl_seqPerm(\old(elems), [\result] ++ elems)` and that `\result` is `<=`
   every remaining element. In words: it removes exactly one occurrence of a minimum.
 
-Every proof uses **Java's real integer semantics** (`intRules:javaSemantics`: 32-bit
-two's-complement wrap-around). The contracts therefore hold for the code as the JVM runs it,
-overflow included. Every proof closes with KeY's standard rule base: **no user-supplied taclets**, axioms, or
-`assume` statements. The former arithmetic "trust layer" was unsound and was removed on 2026-12-16
-(see below). The gate is honest: a proof counts only when KeY's `Proof.closed()` reports it
+Every proof uses **Java's real integer semantics** (`intRules:javaSemantics`: 32- and 64-bit
+two's-complement wrap-around), so the contracts hold for the code as the JVM runs it, overflow
+included. Every proof closes with KeY's standard rule base: **no user-supplied taclets**, axioms,
+or `assume` statements. The former arithmetic "trust layer" was unsound and was removed on
+2026-12-16 (see below). The gate is honest: a proof counts only when KeY's `Proof.closed()` reports it
 closed, machine-readably as `KEY_RESULT status: "closed"`. The specification and the proof
 techniques are explained in
 [`docs/classic-quickheap-verification.md`](docs/classic-quickheap-verification.md).
@@ -130,6 +130,28 @@ therefore untrustworthy. Changes:
   (`KEY=VALUE,...`, only `*_OPTIONS_KEY*` keys; taclet options are never overridable), and
   `verify.sh` runs rows in parallel (`KEY_JOBS`, default `nproc`).
 
+### Java integer semantics (2026-12-17)
+
+`verify/project.key` uses `intRules:javaSemantics` instead of `arithmeticSemanticsIgnoringOF`.
+Under the old setting `int` behaved like a mathematical integer, so a proof said nothing about
+overflow. Now every arithmetic operation wraps as in Java. Under this setting:
+
+* **`ClassicQuickHeap` keeps all 23 rows.** Two adjustments were needed:
+  - The sift loop computes `k1 = k + 1` once and passes it to `siftStep`. The step's
+    postcondition `siftInv(k1, ...)` is then the same atom as the next loop invariant; Java's
+    wrapping `k + 1` would otherwise not match the contract's mathematical `k + 1`.
+  - Three rows needed a different strategy setting: `contentsAsSeq` and `removeMin` (WP), and
+    `pushPivot` (DEL+WP).
+
+  The `push` precondition `elems.length < Integer.MAX_VALUE / 4` is what keeps `grow`'s
+  `2 * n + 16` from wrapping.
+* **`QuickHeap` drops from 10 to 7 rows.** `classify` closes again with DEL+WP. `randomIndex`,
+  `growPivotCapacity`, and `growBucketCapacity` close only under the old setting and are counted
+  as open.
+* **`arithmeticSemanticsCheckingOF` was rejected.** It adds a no-overflow obligation to every
+  operation, but the pivot generator in `randomIndex` *relies* on `long` wrap-around
+  (`state * RNG_MULT + RNG_ADD`), so that obligation is false by design.
+
 ### Verification status (authoritative, 2026-12-17)
 
 This table is the **status of record**. [`verify/README.md`](verify/README.md) has the supporting
@@ -147,13 +169,23 @@ evidence. Every contract is proved fresh through KeY's `Proof.closed()` gate wit
 | `size()`, `isEmpty()` | ✅ closed | in terms of `elems.length` |
 | `push(int)` | ✅ closed | `\dl_seqPerm(elems, \old(elems) ++ [x])` |
 | `pop()` | ✅ closed | `\dl_seqPerm(\old(elems), [\result] ++ elems)`; `\result` `<=` every remaining element |
-| `sift(int)`, `siftStep(int,int,int)` | ✅ closed | push loop and loop body (`helper`) |
+| `sift(int)`, `siftStep(int,int,int,int)` | ✅ closed | push loop and loop body (`helper`) |
 | `removeMin()` | ✅ closed | removes the pivot at `first` |
 | `partition(int,int)`, `lomuto(int)` | ✅ closed | in-place Lomuto partition; loop in a `helper` |
 | `pushPivot(int)`, `grow()`, `swap(int,int)`, `randomIndex(int)` | ✅ closed | |
 | lemmas `pivotFacts`, `contentsAsSeq`, `orderAt`, `pivotsDistinct`, `siftDone` | ✅ closed | empty bodies, `\strictly_nothing` |
 | model predicates `coupled()`, `siftInv(...)` | ✅ closed | well-definedness |
 | `accessible \inv` | ✅ closed | dependency contract of the invariant |
+
+What the `ClassicQuickHeap` proofs do **not** cover:
+
+* **`pop()` on an empty heap.** It throws `IllegalArgumentException`. The contract is
+  `normal_behavior` with `requires elems.length > 0`, so this path is tested but not specified.
+* **Running time.** The expected `O(log n)` amortised cost is not stated; KeY proves functional
+  correctness and termination (every loop has a `decreases` clause), not complexity.
+* **Trust base.** KeY 3.1.0-dev, the opaque `key-cli.jar`, and the JavaRedux library contract of
+  `Math.floorMod`. Details are in
+  [`docs/classic-quickheap-verification.md`](docs/classic-quickheap-verification.md) §7.
 
 #### `QuickHeap` (SimdQuickHeap layout): 7 / 16 closed
 
