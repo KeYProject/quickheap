@@ -27,6 +27,7 @@ edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::sift(int)
 edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::siftStep(int,int,int,int)].JML normal_behavior operation contract.0	classic-siftStep
 edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::siftDone(int,int,int)].JML normal_behavior operation contract.0	classic-siftDone	QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
 edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::pop()].JML normal_behavior operation contract.0	classic-pop	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
+edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::pop()].JML exceptional_behavior operation contract.0	classic-pop-empty
 edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::removeMin()].JML normal_behavior operation contract.0	classic-removeMin	QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
 edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::partition(int,int)].JML normal_behavior operation contract.0	classic-partition
 edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::lomuto(int)].JML normal_behavior operation contract.0	classic-lomuto	QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS

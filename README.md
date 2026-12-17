@@ -5,7 +5,7 @@ This repository holds two QuickHeap priority queues over primitive `int` keys, a
 
 | Class | Layout | Verification |
 |-------|--------|--------------|
-| [`ClassicQuickHeap`](src/main/java/edu/kit/quickheap/ClassicQuickHeap.java) | original Navarro &amp; Paredes layout (*Algorithmica* 57:585–620, 2010): one array, a stack of pivot positions, in-place swaps | **fully verified: 23 of 23 contracts closed**, including the functional contracts of `push` and `pop` |
+| [`ClassicQuickHeap`](src/main/java/edu/kit/quickheap/ClassicQuickHeap.java) | original Navarro &amp; Paredes layout (*Algorithmica* 57:585–620, 2010): one array, a stack of pivot positions, in-place swaps | **fully verified: 24 of 24 contracts closed**, including the functional contracts of `push` and `pop` |
 | [`QuickHeap`](src/main/java/edu/kit/quickheap/QuickHeap.java) | *scalar SimdQuickHeap* layout (Breitling / Groot Koerkamp / Williams, ESA 2026, arXiv:2604.25681): flat bucket arena | partial: 7 of 16 gate rows closed; no element-moving contract is closed |
 
 **`ClassicQuickHeap` is the verified implementation.** Its abstract state is a ghost sequence
@@ -13,6 +13,7 @@ This repository holds two QuickHeap priority queues over primitive `int` keys, a
 - `push(x)` ensures `\dl_seqPerm(elems, \old(elems) ++ [x])`.
 - `pop()` ensures `\dl_seqPerm(\old(elems), [\result] ++ elems)` and that `\result` is `<=`
   every remaining element. In words: it removes exactly one occurrence of a minimum.
+- `pop()` on an empty heap throws `IllegalArgumentException` and changes nothing.
 
 Every proof uses **Java's real integer semantics** (`intRules:javaSemantics`: 32- and 64-bit
 two's-complement wrap-around), so the contracts hold for the code as the JVM runs it, overflow
@@ -87,7 +88,7 @@ KEY_LIST=/tmp/classic.list bash verify/verify.sh   # ClassicQuickHeap rows only:
 ```
 
 Rows run in parallel (`KEY_JOBS`, default `nproc`). The full matrix exits non-zero because the
-`QuickHeap` rows are still open (30 of 39 rows closed: all 23 `classic-*` rows plus 7 of 16
+`QuickHeap` rows are still open (31 of 40 rows closed: all 24 `classic-*` rows plus 7 of 16
 `QuickHeap` rows). Only its `KEY_RESULT` lines and exit status are authoritative;
 timings and residual goal counts quoted in prose are samples and vary by machine, engine build,
 step budget, and timeout.
@@ -136,7 +137,7 @@ therefore untrustworthy. Changes:
 Under the old setting `int` behaved like a mathematical integer, so a proof said nothing about
 overflow. Now every arithmetic operation wraps as in Java. Under this setting:
 
-* **`ClassicQuickHeap` keeps all 23 rows.** Two adjustments were needed:
+* **`ClassicQuickHeap` keeps all its rows.** Two adjustments were needed:
   - The sift loop computes `k1 = k + 1` once and passes it to `siftStep`. The step's
     postcondition `siftInv(k1, ...)` is then the same atom as the next loop invariant; Java's
     wrapping `k + 1` would otherwise not match the contract's mathematical `k + 1`.
@@ -158,10 +159,10 @@ This table is the **status of record**. [`verify/README.md`](verify/README.md) h
 evidence. Every contract is proved fresh through KeY's `Proof.closed()` gate with the in-repo
 `key-cli` (KeY 3.1.0-dev; `KEY_MAX_STEPS=150000`, `KEY_GUARD_S=300` per row), with
 `intRules:javaSemantics`. Rows are proven by canonical contract name, as listed in
-[`verify/contracts.list`](verify/contracts.list). **The full gate closes 30 of 39 rows: all 23
+[`verify/contracts.list`](verify/contracts.list). **The full gate closes 31 of 40 rows: all 24
 `ClassicQuickHeap` rows and 7 of 16 `QuickHeap` rows.**
 
-#### `ClassicQuickHeap`: 23 / 23 closed
+#### `ClassicQuickHeap`: 24 / 24 closed
 
 | Contract | Status | Notes |
 |----------|--------|-------|
@@ -169,6 +170,7 @@ evidence. Every contract is proved fresh through KeY's `Proof.closed()` gate wit
 | `size()`, `isEmpty()` | ✅ closed | in terms of `elems.length` |
 | `push(int)` | ✅ closed | `\dl_seqPerm(elems, \old(elems) ++ [x])` |
 | `pop()` | ✅ closed | `\dl_seqPerm(\old(elems), [\result] ++ elems)`; `\result` `<=` every remaining element |
+| `pop()` on an empty heap | ✅ closed | `exceptional_behavior`: `signals_only IllegalArgumentException`, `elems` unchanged |
 | `sift(int)`, `siftStep(int,int,int,int)` | ✅ closed | push loop and loop body (`helper`) |
 | `removeMin()` | ✅ closed | removes the pivot at `first` |
 | `partition(int,int)`, `lomuto(int)` | ✅ closed | in-place Lomuto partition; loop in a `helper` |
@@ -179,8 +181,6 @@ evidence. Every contract is proved fresh through KeY's `Proof.closed()` gate wit
 
 What the `ClassicQuickHeap` proofs do **not** cover:
 
-* **`pop()` on an empty heap.** It throws `IllegalArgumentException`. The contract is
-  `normal_behavior` with `requires elems.length > 0`, so this path is tested but not specified.
 * **Running time.** The expected `O(log n)` amortised cost is not stated; KeY proves functional
   correctness and termination (every loop has a `decreases` clause), not complexity.
 * **Trust base.** KeY 3.1.0-dev, the opaque `key-cli.jar`, and the JavaRedux library contract of

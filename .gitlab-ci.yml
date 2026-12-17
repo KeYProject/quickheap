@@ -4,7 +4,7 @@
 # (100% branch coverage, no exclusions).
 #
 # `verify-classic` runs the honest KeY gate over the ClassicQuickHeap rows of
-# verify/contracts.list. All 23 close, so the job is blocking.
+# verify/contracts.list. All 24 close, so the job is blocking.
 #
 # `verify` runs the full gate, including the older QuickHeap layout (7/16 rows
 # closed). It stays non-blocking until every row in verify/contracts.list closes.

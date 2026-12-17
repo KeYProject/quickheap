@@ -1,7 +1,7 @@
 # `ClassicQuickHeap`: specification and KeY proof report
 
 `edu.kit.quickheap.ClassicQuickHeap` is a min-order QuickHeap over `int` keys in the original
-layout of Navarro &amp; Paredes (*Algorithmica* 57:585–620, 2010). **Every one of its 23 contracts is
+layout of Navarro &amp; Paredes (*Algorithmica* 57:585–620, 2010). **Every one of its 24 contracts is
 proved closed by KeY 3.1.0-dev** (the in-repo `key-cli`) with KeY's standard rule base: no user
 taclets, no axioms, and no `assume` statements. Integer arithmetic is Java's real semantics
 (`intRules:javaSemantics`, 32/64-bit wrap-around), so the contracts hold for the code as the JVM
@@ -19,6 +19,7 @@ The abstract state is the ghost sequence `elems`: the live elements in array ord
 | `size()` | `\result == elems.length` |
 | `isEmpty()` | `\result <==> elems.length == 0` |
 | `push(int x)` | `requires elems.length < Integer.MAX_VALUE / 4;` `ensures \dl_seqPerm(elems, \seq_concat(\old(elems), \seq_singleton(x)))` |
+| `pop()` (empty) | `exceptional_behavior`: `requires elems.length == 0;` `signals_only IllegalArgumentException;` `signals (IllegalArgumentException e) elems == \old(elems)` |
 | `pop()` | `requires elems.length > 0;` `ensures \dl_seqPerm(\old(elems), \seq_concat(\seq_singleton(\result), elems))` and `ensures (\forall int i; 0 <= i < elems.length; \result <= (\bigint) elems[i])` |
 
 Together, these say the structure behaves like a priority queue on a multiset:
@@ -151,13 +152,14 @@ and cannot change the logic.
 
 | Override | Rows |
 |----------|------|
-| none | constructors, `size`, `isEmpty`, `siftStep`, `partition`, `swap`, `randomIndex`, `orderAt`, `coupled`, `siftInv`, `inv-accessible` |
+| none | constructors, `size`, `isEmpty`, `pop` (empty case), `siftStep`, `partition`, `swap`, `randomIndex`, `orderAt`, `coupled`, `siftInv`, `inv-accessible` |
 | `CLASS_AXIOM_DELAYED` | `sift`, `pop` |
 | `QUANTIFIERS_NON_SPLITTING_WITH_PROGS` | `siftDone`, `lomuto`, `grow`, `pivotFacts`, `pivotsDistinct`, `removeMin`, `contentsAsSeq` |
 | both | `push`, `pushPivot` |
 
 In a full parallel gate run on 2026-12-17, all 23 rows closed within the default budget
-(150 000 steps, 300 s per row). The slowest rows were `partition` (114 s) and `siftStep`
+(150 000 steps, 300 s per row). The `pop` exceptional case (`classic-pop-empty`) was added
+later and closes in about 2 s. The slowest rows were `partition` (114 s) and `siftStep`
 (112 s).
 Timings are samples and depend on the machine.
 
@@ -176,8 +178,6 @@ These tests check the class invariant reflectively after every operation. `Class
 
 * Integer overflow *is* modelled (`intRules:javaSemantics`). The `push` precondition
   `elems.length < Integer.MAX_VALUE / 4` is what keeps `grow`'s `2 * n + 16` from wrapping.
-- `pop` on an empty heap throws `IllegalArgumentException`. The contract is `normal_behavior`
-  with `requires elems.length > 0`, so that path is tested but not specified.
 * Running time (the expected `O(log n)` amortised bound) is not specified.
 * The trust base is KeY itself and the opaque `key-cli.jar` (see
   [`verify/README.md`](../verify/README.md#provenance-and-trust-key-cli)).

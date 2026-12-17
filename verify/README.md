@@ -4,9 +4,9 @@
 
 The authoritative contract table is
 [`README.md` → Verification status](../README.md#verification-status-authoritative-2026-12-17).
-**The full gate closes 30 of 39 rows**, with Java's real integer semantics
+**The full gate closes 31 of 40 rows**, with Java's real integer semantics
 (`intRules:javaSemantics`, since 2026-12-17):
-- all 23 `classic-*` rows: `ClassicQuickHeap` is fully verified, including the functional
+- all 24 `classic-*` rows: `ClassicQuickHeap` is fully verified, including the functional
   contracts of `push` and `pop`;
 - 7 of 16 rows for the older `QuickHeap` layout. `randomIndex`, `growPivotCapacity`, and
   `growBucketCapacity` closed only under the former `arithmeticSemanticsIgnoringOF` setting.

@@ -231,6 +231,12 @@ public final class ClassicQuickHeap {
       @   ensures \dl_seqPerm(\old(elems), \seq_concat(\seq_singleton(\result), elems));
       @   ensures (\forall int i; 0 <= i && i < elems.length; \result <= (\bigint) elems[i]);
       @   assignable a[*], first, s[*], ns, state, elems;
+      @ also
+      @ public exceptional_behavior
+      @   requires elems.length == 0;
+      @   signals_only IllegalArgumentException;
+      @   signals (IllegalArgumentException e) elems == \old(elems);
+      @   assignable \nothing;
       @*/
     public int pop() {
         if (first == last) {
