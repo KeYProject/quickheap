@@ -6,7 +6,7 @@ This repository holds two QuickHeap priority queues over primitive `int` keys, a
 | Class | Layout | Verification |
 |-------|--------|--------------|
 | [`ClassicQuickHeap`](src/main/java/edu/kit/quickheap/ClassicQuickHeap.java) | original Navarro &amp; Paredes layout (*Algorithmica* 57:585–620, 2010): one array, a stack of pivot positions, in-place swaps | **fully verified: 23 of 23 contracts closed**, including the functional contracts of `push` and `pop` |
-| [`QuickHeap`](src/main/java/edu/kit/quickheap/QuickHeap.java) | *scalar SimdQuickHeap* layout (Breitling / Groot Koerkamp / Williams, ESA 2026, arXiv:2604.25681): flat bucket arena | partial: 10 of 16 gate rows closed; no element-moving contract is closed |
+| [`QuickHeap`](src/main/java/edu/kit/quickheap/QuickHeap.java) | *scalar SimdQuickHeap* layout (Breitling / Groot Koerkamp / Williams, ESA 2026, arXiv:2604.25681): flat bucket arena | partial: 7 of 16 gate rows closed; no element-moving contract is closed |
 
 **`ClassicQuickHeap` is the verified implementation.** Its abstract state is a ghost sequence
 `elems` of the stored keys:
@@ -14,7 +14,9 @@ This repository holds two QuickHeap priority queues over primitive `int` keys, a
 - `pop()` ensures `\dl_seqPerm(\old(elems), [\result] ++ elems)` and that `\result` is `<=`
   every remaining element. In words: it removes exactly one occurrence of a minimum.
 
-Every proof closes with KeY's standard rule base: **no user-supplied taclets**, axioms, or
+Every proof uses **Java's real integer semantics** (`intRules:javaSemantics`: 32-bit
+two's-complement wrap-around). The contracts therefore hold for the code as the JVM runs it,
+overflow included. Every proof closes with KeY's standard rule base: **no user-supplied taclets**, axioms, or
 `assume` statements. The former arithmetic "trust layer" was unsound and was removed on 2026-12-16
 (see below). The gate is honest: a proof counts only when KeY's `Proof.closed()` reports it
 closed, machine-readably as `KEY_RESULT status: "closed"`. The specification and the proof
@@ -85,7 +87,7 @@ KEY_LIST=/tmp/classic.list bash verify/verify.sh   # ClassicQuickHeap rows only:
 ```
 
 Rows run in parallel (`KEY_JOBS`, default `nproc`). The full matrix exits non-zero because the
-`QuickHeap` rows are still open (33 of 39 rows closed: all 23 `classic-*` rows plus 10 of 16
+`QuickHeap` rows are still open (30 of 39 rows closed: all 23 `classic-*` rows plus 7 of 16
 `QuickHeap` rows). Only its `KEY_RESULT` lines and exit status are authoritative;
 timings and residual goal counts quoted in prose are samples and vary by machine, engine build,
 step budget, and timeout.
@@ -132,9 +134,10 @@ therefore untrustworthy. Changes:
 
 This table is the **status of record**. [`verify/README.md`](verify/README.md) has the supporting
 evidence. Every contract is proved fresh through KeY's `Proof.closed()` gate with the in-repo
-`key-cli` (KeY 3.1.0-dev; `KEY_MAX_STEPS=150000`, `KEY_GUARD_S=300` per row). Rows are proven by
-canonical contract name, as listed in [`verify/contracts.list`](verify/contracts.list). **The
-full gate closes 33 of 39 rows: all 23 `ClassicQuickHeap` rows and 10 of 16 `QuickHeap` rows.**
+`key-cli` (KeY 3.1.0-dev; `KEY_MAX_STEPS=150000`, `KEY_GUARD_S=300` per row), with
+`intRules:javaSemantics`. Rows are proven by canonical contract name, as listed in
+[`verify/contracts.list`](verify/contracts.list). **The full gate closes 30 of 39 rows: all 23
+`ClassicQuickHeap` rows and 7 of 16 `QuickHeap` rows.**
 
 #### `ClassicQuickHeap`: 23 / 23 closed
 
@@ -152,12 +155,15 @@ full gate closes 33 of 39 rows: all 23 `ClassicQuickHeap` rows and 10 of 16 `Qui
 | model predicates `coupled()`, `siftInv(...)` | ✅ closed | well-definedness |
 | `accessible \inv` | ✅ closed | dependency contract of the invariant |
 
-#### `QuickHeap` (SimdQuickHeap layout): 10 / 16 closed
+#### `QuickHeap` (SimdQuickHeap layout): 7 / 16 closed
 
 A 2026-12-14 static-core verification spike for this layout was a **no-go**; see
 [`docs/superpowers/specs/2026-12-14-static-core-spike-result.md`](docs/superpowers/specs/2026-12-14-static-core-spike-result.md).
-The sound-gate changes of 2026-12-16 brought it to 8/14 heap contracts (10/16 rows). Work then
-moved to `ClassicQuickHeap`.
+The sound-gate changes of 2026-12-16 brought it to 8/14 heap contracts (10/16 rows) under
+overflow-ignoring arithmetic. Work then moved to `ClassicQuickHeap`. Since 2026-12-17 the gate
+uses Java's real integer semantics: `classify` still closes (with a strategy override), but
+`randomIndex`, `growPivotCapacity`, and `growBucketCapacity` close **only** under the older
+overflow-ignoring setting and are counted as open.
 
 | Contract | Status |
 |----------|--------|
@@ -165,9 +171,9 @@ moved to `ClassicQuickHeap`.
 | `QuickHeap()` (default constructor) | ✅ closed |
 | `size()` | ✅ closed |
 | `isEmpty()` | ✅ closed |
-| `growPivotCapacity()` | ✅ closed |
-| `growBucketCapacity()` | ✅ closed |
-| `randomIndex(int)` | ✅ closed (no user taclets; `Math.floorMod` library contract) |
+| `growPivotCapacity()` | ❌ open under Java semantics (closed when overflow is ignored) |
+| `growBucketCapacity()` | ❌ open under Java semantics (closed when overflow is ignored) |
+| `randomIndex(int)` | ❌ open under Java semantics (closed when overflow is ignored) |
 | `classify(int)` | ✅ closed (pairwise pivot sortedness) |
 | `splitSizeAt(int)` (verification lemma) | ✅ closed (one-step `bsum` size split; used by `appendToBucket`) |
 | `splitCountAt(int)` (verification lemma) | ✅ closed (one-step `bsum` multiset-count split; used by `appendToBucket`) |
@@ -187,8 +193,6 @@ Interpretation (`QuickHeap`):
   [`QuickHeap.java`](src/main/java/edu/kit/quickheap/QuickHeap.java) states only the size
   decrease. It says nothing about the returned value or about element preservation, and its proof
   is open. The `drainBottom()` helper carries a richer contract, but that proof is open too.
-* `randomIndex` is closed with KeY's standard rule base; the earlier trusted taclet layer was
-  unsound and is removed.
 * `pop` leaves an **open goal** whose succedent is a null disjunction
   (`bucketStart = null ∨ … ∨ self = null`) while the antecedent carries `created(...) = TRUE` /
   `wellFormed(heap)` facts. Reading that as "the branch assumes the fields are non-null, so this is

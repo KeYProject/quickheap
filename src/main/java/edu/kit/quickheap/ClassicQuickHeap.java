@@ -165,8 +165,9 @@ public final class ClassicQuickHeap {
           @ decreases ns - k;
           @*/
         while (k < ns && a[s[k]] > x) {
-            pos = siftStep(k, pos, x);
-            k++;
+            int k1 = k + 1;
+            pos = siftStep(k, k1, pos, x);
+            k = k1;
         }
         siftDone(k, pos, x);
     }
@@ -197,14 +198,14 @@ public final class ClassicQuickHeap {
       @   requires a != null && s != null && a != s && s.length == a.length;
       @   requires 0 <= first && first <= last && last <= a.length;
       @   requires 0 <= k && k < ns && ns <= last - first && first <= pos && pos < last && a[pos] == x;
-      @   requires a[s[k]] > x;
+      @   requires a[s[k]] > x && k1 == k + 1;
       @   requires coupled() && siftInv(k, pos, x);
       @   ensures \result == \old(s[k]) && first <= \result && \result < last && a[\result] == x;
-      @   ensures coupled() && siftInv(k + 1, \result, x);
+      @   ensures coupled() && siftInv(k1, \result, x);
       @   ensures elems == \dl_seqSwap(\dl_seqSwap(\old(elems), pos - first, \result + 1 - first), \result - first, \result + 1 - first);
       @   assignable a[first .. last - 1], s[k], elems;
       @*/
-    private /*@ helper @*/ int siftStep(int k, int pos, int x) {
+    private /*@ helper @*/ int siftStep(int k, int k1, int pos, int x) {
         int sp = s[k];
         //@ assert (\forall int i; first <= i && i < last && i != pos; (i < sp ==> a[i] <= a[sp]) && (sp < i ==> a[sp] <= a[i]));
         if (sp + 1 != pos) {

@@ -3,7 +3,9 @@
 `edu.kit.quickheap.ClassicQuickHeap` is a min-order QuickHeap over `int` keys in the original
 layout of Navarro &amp; Paredes (*Algorithmica* 57:585–620, 2010). **Every one of its 23 contracts is
 proved closed by KeY 3.1.0-dev** (the in-repo `key-cli`) with KeY's standard rule base: no user
-taclets, no axioms, and no `assume` statements. The gate rows are the `classic-*` rows of
+taclets, no axioms, and no `assume` statements. Integer arithmetic is Java's real semantics
+(`intRules:javaSemantics`, 32/64-bit wrap-around), so the contracts hold for the code as the JVM
+runs it, overflow included. The gate rows are the `classic-*` rows of
 [`verify/contracts.list`](../verify/contracts.list). This report explains what is specified, why
 the specification is shaped the way it is, and how the proofs were made to close.
 
@@ -85,8 +87,11 @@ purely local specification, and re-establish the invariant once in straight-line
 
 ### 4.2 Make loop steps match syntactically: model predicates
 
-The sift loop body is one call, `pos = siftStep(k, pos, x)`. Its contract is
-`requires coupled() && siftInv(k, pos, x)` and `ensures coupled() && siftInv(k + 1, \result, x)`.
+The sift loop body is `int k1 = k + 1; pos = siftStep(k, k1, pos, x); k = k1;`. The contract
+of `siftStep` is `requires coupled() && siftInv(k, pos, x)` and
+`ensures coupled() && siftInv(k1, \result, x)`. Passing `k1` in (instead of writing
+`k + 1` in the contract) matters under Java semantics: the loop's `k + 1` is a wrapping addition
+and would not be the same atom.
 The loop invariant is `coupled() && siftInv(k, pos, x)`, so preserving the invariant matches atoms
 rather than instantiating quantifiers. KeY unfolds the model-method bodies only where a proof needs
 them (inside `siftStep`, `siftDone`, and at the call in `push`).
@@ -136,6 +141,7 @@ the only code that moves elements, and its contract updates `elems` by `\dl_seqS
 ## 5. Gate rows and strategy settings
 
 All rows use [`verify/project.key`](../verify/project.key):
+- `intRules:javaSemantics`
 - `NON_LIN_ARITH_DEF_OPS`
 - `QUANTIFIERS_NON_SPLITTING`
 - `CLASS_AXIOM_FREE`
@@ -145,13 +151,14 @@ and cannot change the logic.
 
 | Override | Rows |
 |----------|------|
-| none | constructors, `size`, `isEmpty`, `siftStep`, `removeMin`, `partition`, `swap`, `randomIndex`, `contentsAsSeq`, `orderAt`, `coupled`, `siftInv`, `inv-accessible` |
+| none | constructors, `size`, `isEmpty`, `siftStep`, `partition`, `swap`, `randomIndex`, `orderAt`, `coupled`, `siftInv`, `inv-accessible` |
 | `CLASS_AXIOM_DELAYED` | `sift`, `pop` |
-| `QUANTIFIERS_NON_SPLITTING_WITH_PROGS` | `siftDone`, `lomuto`, `pushPivot`, `grow`, `pivotFacts`, `pivotsDistinct` |
-| both | `push` |
+| `QUANTIFIERS_NON_SPLITTING_WITH_PROGS` | `siftDone`, `lomuto`, `grow`, `pivotFacts`, `pivotsDistinct`, `removeMin`, `contentsAsSeq` |
+| both | `push`, `pushPivot` |
 
 In a full parallel gate run on 2026-12-17, all 23 rows closed within the default budget
-(150 000 steps, 300 s per row). The slowest rows were `siftStep` (62 s) and `partition` (53 s).
+(150 000 steps, 300 s per row). The slowest rows were `partition` (114 s) and `siftStep`
+(112 s).
 Timings are samples and depend on the machine.
 
 ## 6. Tests
@@ -167,10 +174,8 @@ These tests check the class invariant reflectively after every operation. `Class
 
 ## 7. What is not covered
 
-* The proofs are about KeY's Java semantics with `intRules:arithmeticSemanticsIgnoringOF`:
-  integer overflow is not modelled. The `push` precondition
-  `elems.length < Integer.MAX_VALUE / 4` keeps `grow`'s `2 * n + 16` in range under real Java
-  semantics too.
+* Integer overflow *is* modelled (`intRules:javaSemantics`). The `push` precondition
+  `elems.length < Integer.MAX_VALUE / 4` is what keeps `grow`'s `2 * n + 16` from wrapping.
 - `pop` on an empty heap throws `IllegalArgumentException`. The contract is `normal_behavior`
   with `requires elems.length > 0`, so that path is tested but not specified.
 * Running time (the expected `O(log n)` amortised bound) is not specified.

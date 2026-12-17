@@ -4,10 +4,12 @@
 
 The authoritative contract table is
 [`README.md` → Verification status](../README.md#verification-status-authoritative-2026-12-17).
-**The full gate closes 33 of 39 rows**:
+**The full gate closes 30 of 39 rows**, with Java's real integer semantics
+(`intRules:javaSemantics`, since 2026-12-17):
 - all 23 `classic-*` rows: `ClassicQuickHeap` is fully verified, including the functional
   contracts of `push` and `pop`;
-- 10 of 16 rows for the older `QuickHeap` layout.
+- 7 of 16 rows for the older `QuickHeap` layout. `randomIndex`, `growPivotCapacity`, and
+  `growBucketCapacity` closed only under the former `arithmeticSemanticsIgnoringOF` setting.
 
 Since 2026-12-16 no row uses user taclets (see the WITHDRAWN trust-layer section below). This file
 is the supporting evidence: CLI reference, settings findings, per-contract residual analysis, and
@@ -525,6 +527,18 @@ technique summary is in
 - A separate `accessible p(int i): ...` clause does not parse; without one the dependency
   defaults to everything, which these proofs do not need.
 - Each model method also gets a `model_behavior` well-definedness contract, which is in the gate.
+
+**Java integer semantics (2026-12-17).** `verify/project.key` uses `intRules:javaSemantics`.
+Under it every `\forall int` carries an `int`-range guard, and `k + 1` in code becomes a wrapping
+addition. Two consequences:
+- `QUANTIFIERS_NON_SPLITTING` skips instances whose range guard needs arithmetic. That is why
+  `contentsAsSeq` and `removeMin` now need `..._WITH_PROGS`, and `pushPivot` needs DEL+WP.
+- The sift loop computes `k1 = k + 1` once and passes it to `siftStep`, whose post speaks about
+  `siftInv(k1, ...)`. Otherwise the step's `siftInv(k + 1, ...)` (mathematical) and the loop's
+  `siftInv(k', ...)` (wrapping) are different atoms.
+
+Under `arithmeticSemanticsCheckingOF` (no-overflow obligations), `randomIndex` cannot close by
+design: its LCG relies on `long` wrap-around.
 
 **Strategy profile.** The base profile (`QUANTIFIERS_NON_SPLITTING`, `CLASS_AXIOM_FREE`) closes
 most rows. `CLASS_AXIOM_DELAYED` is needed where `\invariant_for` must pass through calls or loops

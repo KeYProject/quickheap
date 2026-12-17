@@ -13,7 +13,7 @@ edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::randomIndex(int)].JML n
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growBucketArray(int)].JML normal_behavior operation contract.0	growBucketArray
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growPivotCapacity()].JML normal_behavior operation contract.0	growPivotCapacity	QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::drainBottom()].JML normal_behavior operation contract.0	drainBottom
-edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::classify(int)].JML normal_behavior operation contract.0	classify	QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::classify(int)].JML normal_behavior operation contract.0	classify	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED,QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::isEmpty()].JML normal_behavior operation contract.0	isEmpty
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::splitSizeAt(int)].JML normal_behavior operation contract.0	splitSizeAt
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::splitCountAt(int)].JML normal_behavior operation contract.0	splitCountAt
@@ -24,18 +24,18 @@ edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::size()].J
 edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::isEmpty()].JML normal_behavior operation contract.0	classic-isEmpty
 edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::push(int)].JML normal_behavior operation contract.0	classic-push	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED,QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
 edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::sift(int)].JML normal_behavior operation contract.0	classic-sift	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
-edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::siftStep(int,int,int)].JML normal_behavior operation contract.0	classic-siftStep
+edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::siftStep(int,int,int,int)].JML normal_behavior operation contract.0	classic-siftStep
 edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::siftDone(int,int,int)].JML normal_behavior operation contract.0	classic-siftDone	QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
 edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::pop()].JML normal_behavior operation contract.0	classic-pop	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
-edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::removeMin()].JML normal_behavior operation contract.0	classic-removeMin
+edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::removeMin()].JML normal_behavior operation contract.0	classic-removeMin	QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
 edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::partition(int,int)].JML normal_behavior operation contract.0	classic-partition
 edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::lomuto(int)].JML normal_behavior operation contract.0	classic-lomuto	QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
-edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::pushPivot(int)].JML normal_behavior operation contract.0	classic-pushPivot	QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::pushPivot(int)].JML normal_behavior operation contract.0	classic-pushPivot	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED,QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
 edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::grow()].JML normal_behavior operation contract.0	classic-grow	QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
 edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::swap(int,int)].JML normal_behavior operation contract.0	classic-swap
 edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::randomIndex(int)].JML normal_behavior operation contract.0	classic-randomIndex
 edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::pivotFacts()].JML normal_behavior operation contract.0	classic-pivotFacts	QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
-edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::contentsAsSeq()].JML normal_behavior operation contract.0	classic-contentsAsSeq
+edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::contentsAsSeq()].JML normal_behavior operation contract.0	classic-contentsAsSeq	QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
 edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::orderAt(int,int)].JML normal_behavior operation contract.0	classic-orderAt
 edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::pivotsDistinct(int)].JML normal_behavior operation contract.0	classic-pivotsDistinct	QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
 edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::coupled()].JML model_behavior operation contract.0	classic-coupled
