@@ -105,8 +105,11 @@ prove_row() {
   PROOF="$PROOF_DIR/$theorem.proof"
   REPORT="$PROOF_DIR/.row-$theorem.txt"
   rm -f "$PROOF"
+  # KeY leaves large java_translations*.txt dumps in java.io.tmpdir; give each row its own
+  # directory and remove it afterwards so a gate run does not fill /tmp.
+  ROW_TMP="$(mktemp -d)"
   set +e
-  OUTPUT="$(timeout "$((GUARD_S + 90))" java -Xmx3g -jar "$CLI_JAR" prove \
+  OUTPUT="$(timeout "$((GUARD_S + 90))" java -Xmx3g -Djava.io.tmpdir="$ROW_TMP" -jar "$CLI_JAR" prove \
       --choose-contract "$name" \
       --timeout "$TIMEOUT_MS" \
       --proof "$PROOF" \
@@ -114,6 +117,7 @@ prove_row() {
       "$ROW_KEY" 2>&1)"
   RC="$?"
   set -e
+  rm -rf "${ROW_TMP:?}"
   printf '%s\n' "$OUTPUT" > "$RUNLOG"
   PARSED="$(parse_key_result "$RUNLOG")"
   STATUS="${PARSED%%$'\t'*}"
