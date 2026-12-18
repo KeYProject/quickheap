@@ -13,7 +13,8 @@
 # proof-search timeout is KEY_GUARD_S seconds (timed_out => exit 2, reported as open).
 # Rows run in parallel, at most KEY_JOBS at a time (default: nproc; KEY_JOBS=1 = sequential).
 # A row that ends open or timed out is retried up to KEY_RETRIES more times (default 2).
-# Each KeY run gets a Java heap of KEY_XMX (default 3g).
+# Each KeY run gets a Java heap of KEY_XMX (default 3g) and the JVM options KEY_JAVA_OPTS
+# (default: constant identity hash, which makes the proof search deterministic).
 #
 # Saved proofs land in verify/proofs/<theorem>.proof for every row: a closed proof for a
 # closed contract, and a partial proof (header '// KEY_PROOF_STATUS open <n>') otherwise.
@@ -79,6 +80,16 @@ PY
 JOBS="${KEY_JOBS:-$(nproc 2>/dev/null || echo 1)}"
 RETRIES="${KEY_RETRIES:-2}"
 XMX="${KEY_XMX:-3g}"
+# KeY's automatic proof search depends on iteration order over identity-hashed collections,
+# so with the JVM's default (per-run random) identity hashes the same row can close in one run
+# and stay open in the next. A constant identity hash makes the search order, and therefore the
+# outcome, the same in every run; it costs speed (identity-hashed maps degrade to collision
+# lists). Set KEY_JAVA_OPTS= (empty) to run with the JVM default.
+if [ "${KEY_JAVA_OPTS+set}" = set ]; then
+  JAVA_OPTS="$KEY_JAVA_OPTS"
+else
+  JAVA_OPTS="-XX:+UnlockExperimentalVMOptions -XX:hashCode=2"
+fi
 
 # Prove one row; writes "<theorem>\t<status>\t<secs>\t<name>" to $PROOF_DIR/.row-<theorem>.tsv
 # and a human-readable report to $PROOF_DIR/.row-<theorem>.txt (printed in list order later).
@@ -113,6 +124,8 @@ prove_row() {
   # settings can close in one JVM and stop with open goals in the next), so a row that
   # ends open or timed out is retried up to KEY_RETRIES more times. Only a run that
   # closes the proof counts as closed; retrying never weakens what is proved.
+  # Split KEY_JAVA_OPTS at spaces (the caller's IFS may be a tab).
+  IFS=' ' read -r -a JOPTS <<< "$JAVA_OPTS"
   attempt=0
   while :; do
     attempt=$((attempt + 1))
@@ -121,7 +134,7 @@ prove_row() {
     ROW_TMP="$(mktemp -d)"
     rm -f "$PROOF"
     set +e
-    OUTPUT="$(timeout "$((GUARD_S + 90))" java -Xmx"$XMX" -Djava.io.tmpdir="$ROW_TMP" -jar "$CLI_JAR" prove \
+    OUTPUT="$(timeout "$((GUARD_S + 90))" java -Xmx"$XMX" "${JOPTS[@]}" -Djava.io.tmpdir="$ROW_TMP" -jar "$CLI_JAR" prove \
         --choose-contract "$name" \
         --timeout "$TIMEOUT_MS" \
         --proof "$PROOF" \

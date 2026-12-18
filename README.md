@@ -6,7 +6,7 @@ This repository holds two QuickHeap priority queues over primitive `int` keys, a
 | Class | Layout | Verification |
 |-------|--------|--------------|
 | [`ClassicQuickHeap`](src/main/java/edu/kit/quickheap/ClassicQuickHeap.java) | original Navarro &amp; Paredes layout (*Algorithmica* 57:585–620, 2010): one array, a stack of pivot positions, in-place swaps | **fully verified: 24 of 24 contracts closed**, including the functional contracts of `push` and `pop` |
-| [`QuickHeap`](src/main/java/edu/kit/quickheap/QuickHeap.java) | *scalar SimdQuickHeap* layout (Breitling / Groot Koerkamp / Williams, ESA 2026, arXiv:2604.25681): flat bucket arena | partial: 65 of 74 gate rows closed; `push` has a full functional contract, but its insertion step `bump` closes only in some runs, and `pop`'s internal chain is open |
+| [`QuickHeap`](src/main/java/edu/kit/quickheap/QuickHeap.java) | *scalar SimdQuickHeap* layout (Breitling / Groot Koerkamp / Williams, ESA 2026, arXiv:2604.25681): flat bucket arena | partial: 68 of 74 gate rows closed; **`push` is verified** (full functional contract, every step closed); `pop`'s internal chain is open |
 
 **`ClassicQuickHeap` is the verified implementation.** Its abstract state is a ghost sequence
 `elems` of the stored keys:
@@ -83,20 +83,32 @@ load file [`verify/project.key`](verify/project.key).
 
 ```bash
 bash verify/verify.sh                       # full matrix, 150k steps / 300 s per row (defaults)
-KEY_GUARD_S=600 KEY_XMX=4g bash verify/verify.sh   # what CI runs for the full matrix
+KEY_GUARD_S=1200 KEY_XMX=6g bash verify/verify.sh # what CI runs for the full matrix
 grep -E '^#|ClassicQuickHeap' verify/contracts.list > /tmp/classic.list
 KEY_LIST=/tmp/classic.list bash verify/verify.sh   # ClassicQuickHeap rows only: exits 0
 ```
 
 Rows run in parallel (`KEY_JOBS`, default `nproc`). Each KeY run gets its own `java.io.tmpdir`
 (KeY leaves large `java_translations*.txt` dumps there) and a heap of `KEY_XMX` (default `3g`).
-KeY's proof search is **not deterministic from run to run**: the same contract, settings and
-jar can close in one JVM and stop with open goals in the next. A row that ends open or timed out
-is therefore retried up to `KEY_RETRIES` more times (default 2); only a run that closes the proof
-counts, so retrying never weakens what is proved. The report marks rows that needed a retry.
 
-The full matrix exits non-zero because some `QuickHeap` rows are still open (89 of 98 rows
-closed in the last complete run: all 24 `classic-*` rows plus 65 of 74 `QuickHeap` rows). Only its `KEY_RESULT` lines and exit status are authoritative;
+**Deterministic proof search.** With the JVM's default settings, KeY's automatic proof search is
+not deterministic from run to run: the same contract, settings and jar closed in one JVM and
+stopped with open goals in the next (the seeded `QuickHeap` constructor closed in about 3 runs
+out of 4, `bump` in about 1 out of 4). The variation comes from the iteration order of
+identity-hashed collections inside KeY, which depends on the identity hashes the JVM assigns:
+* turning off KeY's parallel prover changed nothing;
+* with a constant identity hash (`-XX:+UnlockExperimentalVMOptions -XX:hashCode=2`), every
+  repeated run of a row took the same path and gave the same result.
+
+`verify.sh` therefore passes these options by default (`KEY_JAVA_OPTS`; set it to empty for the
+JVM default). They make KeY slower, by about 1.3× to 4× on the large rows, because every
+identity-hashed map degrades to one collision list. Proofs that run into the time limit can still
+depend on machine load. For that case, a row that ends open or timed out is retried up to
+`KEY_RETRIES` more times (default 2). Only a run that closes the proof counts, so retrying never
+weakens what is proved; the report marks rows that needed a retry.
+
+The full matrix exits non-zero because some `QuickHeap` rows are still open (92 of 98 rows
+closed in the last complete run: all 24 `classic-*` rows plus 68 of 74 `QuickHeap` rows). Only its `KEY_RESULT` lines and exit status are authoritative;
 timings and residual goal counts quoted in prose are samples and vary by machine, engine build,
 step budget, and timeout.
 
@@ -173,7 +185,8 @@ evidence; its `QuickHeap` details predate the 2026-12-18 re-specification. Every
 proved fresh through KeY's `Proof.closed()` gate with the in-repo `key-cli` (KeY 3.1.0-dev;
 `KEY_MAX_STEPS=150000`), with `intRules:javaSemantics`. Rows are proven by canonical contract
 name, as listed in [`verify/contracts.list`](verify/contracts.list). **The last complete gate run
-closed 89 of 98 rows: all 24 `ClassicQuickHeap` rows and 65 of 74 `QuickHeap` rows.**
+(deterministic search, `KEY_GUARD_S=1200`, `KEY_XMX=6g`) closed 92 of 98 rows: all 24
+`ClassicQuickHeap` rows and 68 of 74 `QuickHeap` rows.**
 
 #### `ClassicQuickHeap`: 24 / 24 closed
 
@@ -200,11 +213,11 @@ What the `ClassicQuickHeap` proofs do **not** cover:
   `Math.floorMod`. Details are in
   [`docs/classic-quickheap-verification.md`](docs/classic-quickheap-verification.md) §7.
 
-#### `QuickHeap` (SimdQuickHeap layout): 65 / 74 closed
+#### `QuickHeap` (SimdQuickHeap layout): 68 / 74 closed
 
 `QuickHeap` was re-specified on 2026-12-18 along the lines of `ClassicQuickHeap`. The numbers
-are from the last complete gate run of its 74 rows (2026-12-18, `KEY_GUARD_S=600`,
-`KEY_XMX=4g`, run **without** retries).
+are from the last complete gate run (2026-12-18, deterministic search, `KEY_GUARD_S=1200`,
+`KEY_XMX=6g`).
 
 * **Ghost view.** A ghost sequence `elems` lists the keys bucket by bucket, and a ghost sequence
   `off` gives each bucket's start in `elems`. The invariant is five model predicates:
@@ -224,26 +237,19 @@ are from the last complete gate run of its 74 rows (2026-12-18, `KEY_GUARD_S=600
 
 | Group | Status |
 |-------|--------|
-| constructors, `size`, `isEmpty`, `classify`, `randomIndex`, `growPivotCapacity`, `growBucketCapacity` | ✅ closed (the seeded constructor closes in most runs, see below) |
-| `push`, `appendToBucket`, `slotFree`, `storeAt`, `bucketFacts`, the permutation and offset lemmas | ✅ closed |
+| constructors, `size`, `isEmpty`, `classify`, `randomIndex`, `growPivotCapacity`, `growBucketCapacity` | ✅ closed |
+| `push` and every step under it: `appendToBucket`, `slotFree`, `storeAt`, `bucketFacts`, `appendStep`, `bump`, the permutation and offset lemmas | ✅ closed (`bump` takes about 15 minutes) |
 | `growBucketArray` and its 13 helper steps and lemmas (layout, copy, install) | ✅ closed |
 | `pop()` (both cases), `partition`, `copyBottom`, `shiftDown`, `bottomMin` and the pop-side lemmas | ✅ closed |
 | model predicates (definitions and dependency clauses), `accessible \inv` | ✅ closed |
-| `bump`, `appendStep` (the insertion step of `push`) | ⚠️ close only in some runs (`bump` about 1 in 4, `appendStep` about 3 in 4); open in the last complete run |
-| `QuickHeap(long)` (seeded constructor) | ⚠️ closes in about 3 runs out of 4; open in the last complete run |
 | `takeLast`, `removePivot`, `splitBottom`, `drainBottom`, `bottomBound`, `coupledBottom` | ❌ open |
 
 What this means:
 
-* **`push` is not yet verified end to end.** Its contract and every step except the insertion
-  step close. `bump` closes only in some runs, and so does `appendStep`.
+* **`push` is verified end to end**: its functional contract and every step under it close.
 * **`pop` closes only relative to `drainBottom`'s contract.** `drainBottom` and the helpers under
   it (`takeLast`, `removePivot`, `splitBottom`, `bottomBound`, `coupledBottom`) are open, so the
   functional contract of `pop` is not verified end to end.
-* **Making `bump` deterministic is work in progress.** The failing runs case-split on a model
-  predicate of the new state instead of unfolding it. Lemmas that state the new state's facts in
-  old-state terms (`floorsIns`, `coupledIns`, `rangedIns`, `shapeIns`) close, but the restructured
-  `bump` does not close yet; that work is not committed.
 * **Techniques that made the other rows close:**
   * per-row strategy settings, especially `NON_LIN_ARITH_NONE` (some rows close only with it,
     others only without it);

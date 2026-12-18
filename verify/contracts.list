@@ -12,7 +12,7 @@ edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::classify(int)].JML norm
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::copied([I,[I)].JML accessible clause.0	copied-accessible	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::copied([I,[I)].JML model_behavior operation contract.0	copied-def
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::copyAll([I,[I)].JML normal_behavior operation contract.0	copyAll	QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
-edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::copyAllPre([I,[I,[I)].JML normal_behavior operation contract.0	copyAllPre	QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::copyAllPre([I,[I,[I)].JML normal_behavior operation contract.0	copyAllPre	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::copyBottom(int,int)].JML normal_behavior operation contract.0	copyBottom
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::copyBucket([I,[I,int)].JML normal_behavior operation contract.0	copyBucket
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::coupledAt(int,int)].JML normal_behavior operation contract.0	coupledAt	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE,CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
