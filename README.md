@@ -6,7 +6,7 @@ This repository holds two QuickHeap priority queues over primitive `int` keys, a
 | Class | Layout | Verification |
 |-------|--------|--------------|
 | [`ClassicQuickHeap`](src/main/java/edu/kit/quickheap/ClassicQuickHeap.java) | original Navarro &amp; Paredes layout (*Algorithmica* 57:585–620, 2010): one array, a stack of pivot positions, in-place swaps | **fully verified: 24 of 24 contracts closed**, including the functional contracts of `push` and `pop` |
-| [`QuickHeap`](src/main/java/edu/kit/quickheap/QuickHeap.java) | *scalar SimdQuickHeap* layout (Breitling / Groot Koerkamp / Williams, ESA 2026, arXiv:2604.25681): flat bucket arena | partial: 11 of 17 gate rows closed; no element-moving contract is closed |
+| [`QuickHeap`](src/main/java/edu/kit/quickheap/QuickHeap.java) | *scalar SimdQuickHeap* layout (Breitling / Groot Koerkamp / Williams, ESA 2026, arXiv:2604.25681): flat bucket arena | partial: 65 of 74 gate rows closed; `push` has a full functional contract, but its insertion step `bump` closes only in some runs, and `pop`'s internal chain is open |
 
 **`ClassicQuickHeap` is the verified implementation.** Its abstract state is a ghost sequence
 `elems` of the stored keys:
@@ -83,13 +83,20 @@ load file [`verify/project.key`](verify/project.key).
 
 ```bash
 bash verify/verify.sh                       # full matrix, 150k steps / 300 s per row (defaults)
+KEY_GUARD_S=600 KEY_XMX=4g bash verify/verify.sh   # what CI runs for the full matrix
 grep -E '^#|ClassicQuickHeap' verify/contracts.list > /tmp/classic.list
 KEY_LIST=/tmp/classic.list bash verify/verify.sh   # ClassicQuickHeap rows only: exits 0
 ```
 
-Rows run in parallel (`KEY_JOBS`, default `nproc`). The full matrix exits non-zero because the
-`QuickHeap` rows are still open (35 of 41 rows closed: all 24 `classic-*` rows plus 11 of 17
-`QuickHeap` rows). Only its `KEY_RESULT` lines and exit status are authoritative;
+Rows run in parallel (`KEY_JOBS`, default `nproc`). Each KeY run gets its own `java.io.tmpdir`
+(KeY leaves large `java_translations*.txt` dumps there) and a heap of `KEY_XMX` (default `3g`).
+KeY's proof search is **not deterministic from run to run**: the same contract, settings and
+jar can close in one JVM and stop with open goals in the next. A row that ends open or timed out
+is therefore retried up to `KEY_RETRIES` more times (default 2); only a run that closes the proof
+counts, so retrying never weakens what is proved. The report marks rows that needed a retry.
+
+The full matrix exits non-zero because some `QuickHeap` rows are still open (89 of 98 rows
+closed in the last complete run: all 24 `classic-*` rows plus 65 of 74 `QuickHeap` rows). Only its `KEY_RESULT` lines and exit status are authoritative;
 timings and residual goal counts quoted in prose are samples and vary by machine, engine build,
 step budget, and timeout.
 
@@ -159,14 +166,14 @@ overflow. Now every arithmetic operation wraps as in Java. Under this setting:
   operation, but the pivot generator in `randomIndex` *relies* on `long` wrap-around
   (`state * RNG_MULT + RNG_ADD`), so that obligation is false by design.
 
-### Verification status (authoritative, 2026-12-17)
+### Verification status (authoritative, 2026-12-18)
 
 This table is the **status of record**. [`verify/README.md`](verify/README.md) has the supporting
-evidence. Every contract is proved fresh through KeY's `Proof.closed()` gate with the in-repo
-`key-cli` (KeY 3.1.0-dev; `KEY_MAX_STEPS=150000`, `KEY_GUARD_S=300` per row), with
-`intRules:javaSemantics`. Rows are proven by canonical contract name, as listed in
-[`verify/contracts.list`](verify/contracts.list). **The full gate closes 35 of 41 rows: all 24
-`ClassicQuickHeap` rows and 11 of 17 `QuickHeap` rows.**
+evidence; its `QuickHeap` details predate the 2026-12-18 re-specification. Every contract is
+proved fresh through KeY's `Proof.closed()` gate with the in-repo `key-cli` (KeY 3.1.0-dev;
+`KEY_MAX_STEPS=150000`), with `intRules:javaSemantics`. Rows are proven by canonical contract
+name, as listed in [`verify/contracts.list`](verify/contracts.list). **The last complete gate run
+closed 89 of 98 rows: all 24 `ClassicQuickHeap` rows and 65 of 74 `QuickHeap` rows.**
 
 #### `ClassicQuickHeap`: 24 / 24 closed
 
@@ -193,80 +200,61 @@ What the `ClassicQuickHeap` proofs do **not** cover:
   `Math.floorMod`. Details are in
   [`docs/classic-quickheap-verification.md`](docs/classic-quickheap-verification.md) §7.
 
-#### `QuickHeap` (SimdQuickHeap layout): 11 / 17 closed
+#### `QuickHeap` (SimdQuickHeap layout): 65 / 74 closed
 
-A 2026-12-14 static-core verification spike for this layout was a **no-go**; see
-[`docs/superpowers/specs/2026-12-14-static-core-spike-result.md`](docs/superpowers/specs/2026-12-14-static-core-spike-result.md).
-The sound-gate changes of 2026-12-16 brought it to 8/14 heap contracts (10/16 rows) under
-overflow-ignoring arithmetic. Work then moved to `ClassicQuickHeap`. Since 2026-12-17 the gate
-uses Java's real integer semantics; all 10 rows close again (see the section on Java integer
-semantics above), and the new `accessible \inv` row makes 11.
+`QuickHeap` was re-specified on 2026-12-18 along the lines of `ClassicQuickHeap`. The numbers
+are from the last complete gate run of its 74 rows (2026-12-18, `KEY_GUARD_S=600`,
+`KEY_XMX=4g`, run **without** retries).
 
-| Contract | Status |
-|----------|--------|
-| `QuickHeap(long)` (seeded constructor) | ✅ closed |
-| `QuickHeap()` (default constructor) | ✅ closed |
-| `size()` | ✅ closed |
-| `isEmpty()` | ✅ closed |
-| `growPivotCapacity()` | ✅ closed (requires `pivots.length <= Integer.MAX_VALUE / 2`) |
-| `growBucketCapacity()` | ✅ closed (requires `bucketStart.length <= Integer.MAX_VALUE / 2`) |
-| `randomIndex(int)` | ✅ closed (`helper`; `Math.floorMod` library contract) |
-| `accessible \inv` | ✅ closed (dependency contract; `state` excluded) |
-| `classify(int)` | ✅ closed (pairwise pivot sortedness) |
-| `splitSizeAt(int)` (verification lemma) | ✅ closed (one-step `bsum` size split; used by `appendToBucket`) |
-| `splitCountAt(int)` (verification lemma) | ✅ closed (one-step `bsum` multiset-count split; used by `appendToBucket`) |
-| `push(int)` | ❌ open |
-| `appendToBucket(int,int)` | ❌ open |
-| `partition(int[],int,int,int[])` | ❌ open |
-| `growBucketArray(int)` | ❌ open |
-| `drainBottom()` | ❌ open |
-| `pop()` | ❌ open (contract states only `size_ == \old(size_) - 1`) |
+* **Ghost view.** A ghost sequence `elems` lists the keys bucket by bucket, and a ghost sequence
+  `off` gives each bucket's start in `elems`. The invariant is five model predicates:
+  * `shape()`: arena layout, pairwise region separation, pivot order;
+  * `offs()`: the offsets;
+  * `coupled()`: arena ↔ `elems`, stated with and without the `(\bigint)` cast;
+  * `ranged()`: every key lies between its bucket's pivots;
+  * `floors()`: pivot `c` bounds every key of buckets `0..c` from below.
 
-Interpretation (`QuickHeap`):
+  `ranged()` and `floors()` are the element/pivot chain that the earlier invariant had to leave
+  out.
+* **Contracts.**
+  * `push(x)` ensures `\dl_seqPerm(elems, \old(elems) ++ [x])`.
+  * `pop()` ensures `\dl_seqPerm(\old(elems), [\result] ++ elems)` and that `\result` is `<=`
+    every remaining key.
+  * `pop()` on an empty heap throws `IllegalArgumentException` and changes nothing.
 
-* **No element-moving contract is closed.** `push`, `appendToBucket`, `partition`,
-  `growBucketArray`, `drainBottom`, and `pop` all leave proof goals open, so the heap's
-  functional behaviour (minimum returned, multiset shift) is **not** KeY-verified.
-* `pop()`'s contract at
-  [`QuickHeap.java`](src/main/java/edu/kit/quickheap/QuickHeap.java) states only the size
-  decrease. It says nothing about the returned value or about element preservation, and its proof
-  is open. The `drainBottom()` helper carries a richer contract, but that proof is open too.
-* `pop` leaves an **open goal** whose succedent is a null disjunction
-  (`bucketStart = null ∨ … ∨ self = null`) while the antecedent carries `created(...) = TRUE` /
-  `wellFormed(heap)` facts. Reading that as "the branch assumes the fields are non-null, so this is
-  only a null-safety side condition" is a **diagnostic interpretation** (the GoalViewer heuristic
-  plus a normal-form argument), not a proof: the cited non-null hypotheses are not visibly in the
-  antecedent. The Lean file `verify/lean/QuickHeapResiduals.lean` proves a tautology under
-  *assumed* non-nullness and does not close the actual residual. This row therefore remains
-  **open**; this note does not claim these goals are functional bugs. The other open rows
-  additionally leave `\sum`/array-content obligations. See [`verify/README.md`](verify/README.md)
-  for per-contract evidence; residual counts are sample/engine-dependent.
-* Every row leaves a proof file under `verify/proofs/` — the closed proof, or a partial proof for
+| Group | Status |
+|-------|--------|
+| constructors, `size`, `isEmpty`, `classify`, `randomIndex`, `growPivotCapacity`, `growBucketCapacity` | ✅ closed (the seeded constructor closes in most runs, see below) |
+| `push`, `appendToBucket`, `slotFree`, `storeAt`, `bucketFacts`, the permutation and offset lemmas | ✅ closed |
+| `growBucketArray` and its 13 helper steps and lemmas (layout, copy, install) | ✅ closed |
+| `pop()` (both cases), `partition`, `copyBottom`, `shiftDown`, `bottomMin` and the pop-side lemmas | ✅ closed |
+| model predicates (definitions and dependency clauses), `accessible \inv` | ✅ closed |
+| `bump`, `appendStep` (the insertion step of `push`) | ⚠️ close only in some runs (`bump` about 1 in 4, `appendStep` about 3 in 4); open in the last complete run |
+| `QuickHeap(long)` (seeded constructor) | ⚠️ closes in about 3 runs out of 4; open in the last complete run |
+| `takeLast`, `removePivot`, `splitBottom`, `drainBottom`, `bottomBound`, `coupledBottom` | ❌ open |
+
+What this means:
+
+* **`push` is not yet verified end to end.** Its contract and every step except the insertion
+  step close. `bump` closes only in some runs, and so does `appendStep`.
+* **`pop` closes only relative to `drainBottom`'s contract.** `drainBottom` and the helpers under
+  it (`takeLast`, `removePivot`, `splitBottom`, `bottomBound`, `coupledBottom`) are open, so the
+  functional contract of `pop` is not verified end to end.
+* **Making `bump` deterministic is work in progress.** The failing runs case-split on a model
+  predicate of the new state instead of unfolding it. Lemmas that state the new state's facts in
+  old-state terms (`floorsIns`, `coupledIns`, `rangedIns`, `shapeIns`) close, but the restructured
+  `bump` does not close yet; that work is not committed.
+* **Techniques that made the other rows close:**
+  * per-row strategy settings, especially `NON_LIN_ARITH_NONE` (some rows close only with it,
+    others only without it);
+  * small `helper` steps whose contracts state exactly the predicates the next step needs;
+  * lemma postconditions written in exactly the syntactic shape that appears in the goal, because
+    KeY's quantifier instantiation does not use instances whose guards are only arithmetically
+    implied;
+  * explicit range facts such as `nb <= Integer.MAX_VALUE`, which KeY does not derive for fields.
+* Every row leaves a proof file under `verify/proofs/`: the closed proof, or a partial proof for
   an open row (`--save-partial`). The directory is git-ignored; files can be re-checked with
   `key-cli replay`, but the gate never trusts a stored proof.
-
-#### `QuickHeap` re-specification (in progress, not yet in the gate)
-
-The table above is the committed state. A re-specification modelled on `ClassicQuickHeap` is
-being worked out on a separate copy and is **not committed yet**; none of its results below count
-until they pass the gate.
-
-* **Ghost view.** A ghost sequence `elems` lists the keys bucket by bucket, and a ghost
-  sequence `off` gives each bucket's start in `elems`. The invariant is four model
-  predicates: `shape()` (arena layout, pairwise region separation, pivot order), `offs()` (offsets),
-  `coupled()` (arena ↔ `elems`) and `ranged()` (every key lies between its bucket's pivots).
-  `ranged()` is the element/pivot chain that the committed invariant had to leave out.
-* **`push` gets a full contract:** `\dl_seqPerm(elems, \seq_concat(\old(elems), \seq_singleton(x)))`.
-  It closes on the work copy, and so do `appendToBucket`, the store and length-bump steps
-  (`appendStep`, `storeAt`, `bump`) and the permutation and offset lemmas.
-* **Still open on the work copy:**
-  * one bucket-slice lemma (`bucketFacts`) and `growBucketArray` on the `push` path;
-  * `pop`, `drainBottom` and `partition`, which still have to be moved to the new invariant.
-* **What made the difference:**
-  * per-row `NON_LIN_ARITH_NONE`, which turns off nonlinear arithmetic;
-  * small `helper` steps whose contracts state exactly the predicates the next step needs;
-  * "free slot" facts stated as one-variable formulas without guards, so that KeY's
-    quantifier instantiation finds them.
 
 JML frames are exact in both classes (no `assignable \everything`). For example,
 `ClassicQuickHeap.push` = `a, a[*], first, last, s, s[*], elems`, and `QuickHeap.push` =
@@ -280,10 +268,10 @@ Two design decisions shape the code so KeY can prove it; both are documented in
 * **Flat bucket arena.** All bucket elements live in one flat `int[]`; buckets are tracked by
   `bucketStart[]` / `bucketCap[]` / `lens[]`. Storing element values (plain `int`s) keeps the array
   bookkeeping simple for the prover — the earlier per-bucket `int[][]` layout could not be handled.
-* **Bookkeeping-only class invariant.** The public invariant covers memory safety and layout
-  (bounds, region separation, size bookkeeping). The element/pivot ordering chain is specified in
-  the operation contracts (`drainBottom` carries it in full), because KeY cannot discharge the
-  obligations raised by reading bucket contents directly in the invariant.
+* **Invariant over a ghost view.** The element/pivot chain is part of the invariant, stated over
+  the ghost sequence `elems` (`ranged()`, `floors()`) rather than directly over `bucketData`.
+  The invariant is a conjunction of five model-predicate atoms, so helper steps can re-establish
+  them one at a time.
 
 ## Project layout
 

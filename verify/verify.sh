@@ -12,6 +12,8 @@
 # copy of project.key — the canonical file is never modified at runtime. Per-contract
 # proof-search timeout is KEY_GUARD_S seconds (timed_out => exit 2, reported as open).
 # Rows run in parallel, at most KEY_JOBS at a time (default: nproc; KEY_JOBS=1 = sequential).
+# A row that ends open or timed out is retried up to KEY_RETRIES more times (default 2).
+# Each KeY run gets a Java heap of KEY_XMX (default 3g).
 #
 # Saved proofs land in verify/proofs/<theorem>.proof for every row: a closed proof for a
 # closed contract, and a partial proof (header '// KEY_PROOF_STATUS open <n>') otherwise.
@@ -75,6 +77,8 @@ PY
 }
 
 JOBS="${KEY_JOBS:-$(nproc 2>/dev/null || echo 1)}"
+RETRIES="${KEY_RETRIES:-2}"
+XMX="${KEY_XMX:-3g}"
 
 # Prove one row; writes "<theorem>\t<status>\t<secs>\t<name>" to $PROOF_DIR/.row-<theorem>.tsv
 # and a human-readable report to $PROOF_DIR/.row-<theorem>.txt (printed in list order later).
@@ -105,34 +109,47 @@ prove_row() {
   PROOF="$PROOF_DIR/$theorem.proof"
   REPORT="$PROOF_DIR/.row-$theorem.txt"
   rm -f "$PROOF"
-  # KeY leaves large java_translations*.txt dumps in java.io.tmpdir; give each row its own
-  # directory and remove it afterwards so a gate run does not fill /tmp.
-  ROW_TMP="$(mktemp -d)"
-  set +e
-  OUTPUT="$(timeout "$((GUARD_S + 90))" java -Xmx3g -Djava.io.tmpdir="$ROW_TMP" -jar "$CLI_JAR" prove \
-      --choose-contract "$name" \
-      --timeout "$TIMEOUT_MS" \
-      --proof "$PROOF" \
-      --save-partial \
-      "$ROW_KEY" 2>&1)"
-  RC="$?"
-  set -e
-  rm -rf "${ROW_TMP:?}"
-  printf '%s\n' "$OUTPUT" > "$RUNLOG"
-  PARSED="$(parse_key_result "$RUNLOG")"
-  STATUS="${PARSED%%$'\t'*}"
-  SECS="${PARSED#*$'\t'}"
-  if [ -z "$PARSED" ] && [ "$RC" -eq 124 ]; then
-    STATUS="timed_out"; SECS="0"
-  fi
-  if [ -z "$PARSED" ]; then
-    STATUS="error"; SECS="0"
-  fi
+  # KeY's proof search is not deterministic from run to run (the same contract and
+  # settings can close in one JVM and stop with open goals in the next), so a row that
+  # ends open or timed out is retried up to KEY_RETRIES more times. Only a run that
+  # closes the proof counts as closed; retrying never weakens what is proved.
+  attempt=0
+  while :; do
+    attempt=$((attempt + 1))
+    # KeY leaves large java_translations*.txt dumps in java.io.tmpdir; give each run its
+    # own directory and remove it afterwards so a gate run does not fill /tmp.
+    ROW_TMP="$(mktemp -d)"
+    rm -f "$PROOF"
+    set +e
+    OUTPUT="$(timeout "$((GUARD_S + 90))" java -Xmx"$XMX" -Djava.io.tmpdir="$ROW_TMP" -jar "$CLI_JAR" prove \
+        --choose-contract "$name" \
+        --timeout "$TIMEOUT_MS" \
+        --proof "$PROOF" \
+        --save-partial \
+        "$ROW_KEY" 2>&1)"
+    RC="$?"
+    set -e
+    rm -rf "${ROW_TMP:?}"
+    printf '%s\n' "$OUTPUT" > "$RUNLOG"
+    PARSED="$(parse_key_result "$RUNLOG")"
+    STATUS="${PARSED%%$'\t'*}"
+    SECS="${PARSED#*$'\t'}"
+    if [ -z "$PARSED" ] && [ "$RC" -eq 124 ]; then
+      STATUS="timed_out"; SECS="0"
+    fi
+    if [ -z "$PARSED" ]; then
+      STATUS="error"; SECS="0"
+    fi
+    case "$STATUS" in
+      open|timed_out) [ "$attempt" -le "$RETRIES" ] || break ;;
+      *) break ;;
+    esac
+  done
   {
     echo "== proving $theorem =="
     case "$STATUS" in
-      closed) echo "   OK   ${SECS}s" ;;
-      open|timed_out) echo "   OPEN ($STATUS, ${SECS}s, exit $RC)" ;;
+      closed) echo "   OK   ${SECS}s$([ "$attempt" -gt 1 ] && echo " (attempt $attempt)")" ;;
+      open|timed_out) echo "   OPEN ($STATUS, ${SECS}s, exit $RC, $attempt attempts)" ;;
       *)
         echo "   ERROR (${SECS}s, exit $RC)"
         echo "   -- tail of log --"

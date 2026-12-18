@@ -1,23 +1,80 @@
 # ci-tool contract name <TAB> theorem id
 # name = value printed by ci-tool `--dry-run` ("Contract: `<name>`"); selecting by name
 # (not ordinal) makes verification robust against KeY's hash-order listing reshuffle.
-edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::QuickHeap(long)].JML normal_behavior operation contract.0	ctor-seeded
-edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::QuickHeap()].JML normal_behavior operation contract.0	ctor-default
-edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::push(int)].JML normal_behavior operation contract.0	push
-edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::appendToBucket(int,int)].JML normal_behavior operation contract.0	appendToBucket
-edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::partition([I,int,int,[I)].JML normal_behavior operation contract.0	partition
-edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::pop()].JML normal_behavior operation contract.0	pop-structure
-edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growBucketCapacity()].JML normal_behavior operation contract.0	growBucketCapacity	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
-edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::size()].JML normal_behavior operation contract.0	size
-edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::randomIndex(int)].JML normal_behavior operation contract.0	randomIndex
-edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growBucketArray(int)].JML normal_behavior operation contract.0	growBucketArray
-edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growPivotCapacity()].JML normal_behavior operation contract.0	growPivotCapacity	QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
-edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::drainBottom()].JML normal_behavior operation contract.0	drainBottom
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::appendStep(int,int,int,int,int)].JML normal_behavior operation contract.0	appendStep	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE,CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::appendToBucket(int,int)].JML normal_behavior operation contract.0	appendToBucket	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED,QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::bottomBound(int)].JML normal_behavior operation contract.0	bottomBound	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::bottomMin()].JML normal_behavior operation contract.0	bottomMin	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::bucketFacts(int)].JML normal_behavior operation contract.0	bucketFacts	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::buildLayout(int,[I,[I)].JML normal_behavior operation contract.0	buildLayout	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_OFF
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::bump(int,int,int,int)].JML normal_behavior operation contract.0	bump	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::classify(int)].JML normal_behavior operation contract.0	classify	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED,QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
-edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::isEmpty()].JML normal_behavior operation contract.0	isEmpty
-edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::splitSizeAt(int)].JML normal_behavior operation contract.0	splitSizeAt
-edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::splitCountAt(int)].JML normal_behavior operation contract.0	splitCountAt
-edu.kit.quickheap.QuickHeap[java.lang.Object::$inv()].JML accessible clause.0	inv-accessible
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::copied([I,[I)].JML accessible clause.0	copied-accessible	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::copied([I,[I)].JML model_behavior operation contract.0	copied-def
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::copyAll([I,[I)].JML normal_behavior operation contract.0	copyAll	QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::copyAllPre([I,[I,[I)].JML normal_behavior operation contract.0	copyAllPre	QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::copyBottom(int,int)].JML normal_behavior operation contract.0	copyBottom
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::copyBucket([I,[I,int)].JML normal_behavior operation contract.0	copyBucket
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::coupledAt(int,int)].JML normal_behavior operation contract.0	coupledAt	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE,CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::coupledBottom()].JML normal_behavior operation contract.0	coupledBottom	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::coupled()].JML accessible clause.0	coupled-accessible	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::coupled()].JML model_behavior operation contract.0	coupled-def	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::coupledTo([I,[I)].JML accessible clause.0	coupledTo-accessible	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::coupledTo([I,[I)].JML model_behavior operation contract.0	coupledTo-def
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::drainBottom()].JML normal_behavior operation contract.0	drainBottom	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED,QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::floorsAt(int)].JML normal_behavior operation contract.0	floorsAt	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::floorsIns(int,int)].JML normal_behavior operation contract.0	floorsIns	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE,CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::floors()].JML accessible clause.0	floors-accessible	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::floors()].JML model_behavior operation contract.0	floors-def
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::floorsShift()].JML normal_behavior operation contract.0	floorsShift	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED,QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::floorX(int,int)].JML normal_behavior operation contract.0	floorX	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE,QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growBucketArray(int)].JML normal_behavior operation contract.0	growBucketArray	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE,CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growBucketCapacity()].JML normal_behavior operation contract.0	growBucketCapacity	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED,QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::growPivotCapacity()].JML normal_behavior operation contract.0	growPivotCapacity	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::insertPerm(int)].JML normal_behavior operation contract.0	insertPerm	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE,QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::install([I,[I,[I)].JML normal_behavior operation contract.0	install	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::installPre()].JML normal_behavior operation contract.0	installPre	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::invParts()].JML normal_behavior operation contract.0	invParts	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_OFF
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::isEmpty()].JML normal_behavior operation contract.0	isEmpty	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED,QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::layout(int,int,[I,[I)].JML normal_behavior operation contract.0	layout	QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::layoutLemma(int,int,[I,[I,[I)].JML normal_behavior operation contract.0	layoutLemma	QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::layoutOk([I,[I,[I)].JML accessible clause.0	layoutOk-accessible	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::layoutOk([I,[I,[I)].JML model_behavior operation contract.0	layoutOk-def
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::layoutPre()].JML normal_behavior operation contract.0	layoutPre	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::layoutRaw(int,int,[I,[I,[I)].JML accessible clause.0	layoutRaw-accessible	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::layoutRaw(int,int,[I,[I,[I)].JML model_behavior operation contract.0	layoutRaw-def
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::offAt(int)].JML normal_behavior operation contract.0	offAt	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE,QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::offFacts(int)].JML normal_behavior operation contract.0	offFacts
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::offLen()].JML normal_behavior operation contract.0	offLen	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::offMono(int)].JML normal_behavior operation contract.0	offMono	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::offs()].JML accessible clause.0	offs-accessible	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::offs()].JML model_behavior operation contract.0	offs-def
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::partition([I,int,int,[I)].JML normal_behavior operation contract.0	partition	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::permAppend()].JML normal_behavior operation contract.0	permAppend	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE,QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::pop()].JML exceptional_behavior operation contract.0	pop-empty
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::pop()].JML normal_behavior operation contract.0	pop	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::push(int)].JML normal_behavior operation contract.0	push	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED,QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::QuickHeap()].JML normal_behavior operation contract.0	ctor-default	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE,QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::QuickHeap(long)].JML normal_behavior operation contract.0	ctor-seeded	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::randomIndex(int)].JML normal_behavior operation contract.0	randomIndex	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::rangedAt(int,int)].JML normal_behavior operation contract.0	rangedAt	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE,QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::ranged()].JML accessible clause.0	ranged-accessible	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE,CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::ranged()].JML model_behavior operation contract.0	ranged-def	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::recouple([I,[I)].JML normal_behavior operation contract.0	recouple	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::removePerm()].JML normal_behavior operation contract.0	removePerm	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE,QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::removePivot(int,int,int,int)].JML normal_behavior operation contract.0	removePivot	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::rotPerm()].JML normal_behavior operation contract.0	rotPerm	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE,CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::shape()].JML accessible clause.0	shape-accessible	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::shape()].JML model_behavior operation contract.0	shape-def
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::shiftDown(int,int,int)].JML normal_behavior operation contract.0	shiftDown	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED,QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::size()].JML normal_behavior operation contract.0	size	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED,QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::slotFree(int,int)].JML normal_behavior operation contract.0	slotFree	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED,QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::splitAt(int,int)].JML normal_behavior operation contract.0	splitAt	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::splitBottom(int,int,int,int,[I,[I,int)].JML normal_behavior operation contract.0	splitBottom	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED,QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::storeAt(int,int)].JML normal_behavior operation contract.0	storeAt	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE,QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::takeLast()].JML normal_behavior operation contract.0	takeLast	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::twice(int)].JML normal_behavior operation contract.0	twice
+edu.kit.quickheap.QuickHeap[java.lang.Object::$inv()].JML accessible clause.0	inv-accessible	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE
 # ClassicQuickHeap (Navarro-Paredes layout): the verified implementation
 edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::ClassicQuickHeap(long)].JML normal_behavior operation contract.0	classic-ctor-seeded
 edu.kit.quickheap.ClassicQuickHeap[edu.kit.quickheap.ClassicQuickHeap::ClassicQuickHeap()].JML normal_behavior operation contract.0	classic-ctor-default

@@ -41,37 +41,125 @@ public class QuickHeap {
     /** Initial number of bucket bookkeeping slots. */
     static final int INIT_NB_SLOTS = 8;
 
-    //@ public invariant
-    //@   bucketData != null && bucketStart != null && bucketCap != null && lens != null && pivots != null
-    //@   && bucketData != bucketStart && bucketData != bucketCap && bucketData != lens
-    //@   && bucketData != pivots && bucketStart != bucketCap && bucketStart != lens
-    //@   && bucketStart != pivots && bucketCap != lens && bucketCap != pivots && lens != pivots
-    //@   && 0 <= np && nb == np + 1
-    //@   && bucketStart.length == bucketCap.length && bucketCap.length == lens.length
-    //@   && bucketStart.length >= nb && pivots.length >= np
-    //@   && (\forall int b; 0 <= b && b < nb;
-    //@        0 <= bucketStart[b] && 0 < bucketCap[b] && 0 <= lens[b]
-    //@        && lens[b] <= bucketCap[b]
-    //@        && bucketStart[b] + bucketCap[b] <= bucketData.length)
-    //@   && (\forall int b; 0 <= b && b + 1 < nb;
-    //@        bucketStart[b] + bucketCap[b] <= bucketStart[b + 1])
-    //@   && (\forall int i, j; 0 <= i && i <= j && j < np; pivots[i] >= pivots[j])
-    //@   && size_ == (\sum int b; 0 <= b && b < nb; lens[b])
-    //@   && (\forall int b; 0 <= b && b + 1 < nb; 1 <= lens[b])
-    //@   && (0 < size_ ==> 1 <= lens[nb - 1])
-    //@   && (size_ == 0 <==> (nb == 1 && lens[0] == 0));
+    //@ public invariant shape() && offs() && coupled() && ranged() && floors();
     //@ accessible \inv: bucketData, bucketData[*], bucketStart, bucketStart[*], bucketCap,
-    //@   bucketCap[*], lens, lens[*], pivots, pivots[*], nb, np, size_;
-    // NOTE (KeY WD constraint, established 2026-11-15): the element/pivot chain
-    //   (\forall b < nb; \forall j < lens[b]; pivots[b] <= bucketData[bucketStart[b]+j]
-    //    <= pivots[b-1]) is intentionally NOT part of this class invariant. KeY's
-    //   class-invariant well-definedness obligation cannot discharge the array-index
-    //   WD of that nested element read (it does not assume sibling invariant conjuncts,
-    //   and `created` does not imply non-null), so including it blocks *every* contract
-    //   proof (even trivial ones like size/isEmpty). The chain is instead carried by the
-    //   operation contracts that reason about elements - see `drainBottom`'s
-    //   requires/ensures, which state it in full. This keeps the algorithm's
-    //   element-level structure fully specified and proved where it is used.
+    //@   bucketCap[*], lens, lens[*], pivots, pivots[*], nb, np, size_, elems, off;
+    /*@ // Model predicates (atoms, so that a helper's post matches the invariant syntactically).
+      @ // Arena layout: buckets are disjoint regions of bucketData, pivots descend.
+      @ public model_behavior
+      @   accessible bucketData, bucketStart, bucketStart[*], bucketCap, bucketCap[*], lens, lens[*],
+      @       pivots, pivots[*], nb, np, size_;
+      @ public model boolean shape() {
+      @   return bucketData != null && bucketStart != null && bucketCap != null && lens != null && pivots != null
+      @   && bucketData != bucketStart && bucketData != bucketCap && bucketData != lens
+      @   && bucketData != pivots && bucketStart != bucketCap && bucketStart != lens
+      @   && bucketStart != pivots && bucketCap != lens && bucketCap != pivots && lens != pivots
+      @   && nb <= Integer.MAX_VALUE
+      @   && 0 <= np && nb == np + 1
+      @   && bucketStart.length == bucketCap.length && bucketCap.length == lens.length
+      @   && bucketStart.length >= nb && pivots.length >= np
+      @   && (\forall int b; 0 <= b && b < nb;
+      @        0 <= bucketStart[b] && 0 < bucketCap[b] && 0 <= lens[b]
+      @        && lens[b] <= bucketCap[b]
+      @        && bucketStart[b] + bucketCap[b] <= bucketData.length)
+      @   && (\forall int b; 0 <= b && b + 1 < nb;
+      @        bucketStart[b] + bucketCap[b] <= bucketStart[b + 1])
+      @   && (\forall int c, d; 0 <= c && c < d && d < nb;
+      @        bucketStart[c] + bucketCap[c] <= bucketStart[d])
+      @   && (\forall int i, j; 0 <= i && i <= j && j < np; pivots[i] >= pivots[j])
+      @   && (\forall int b; 0 <= b && b + 1 < nb; 1 <= lens[b])
+      @   && (0 < size_ ==> 1 <= lens[nb - 1])
+      @   && (size_ == 0 <==> (nb == 1 && lens[0] == 0))
+      @   && size_ <= Integer.MAX_VALUE / 2;
+      @ }
+      @ // Abstract contents: elems lists the keys bucket by bucket (bucket 0 first);
+      @ // bucket b occupies elems[off[b] .. off[b + 1]).
+      @ public model_behavior
+      @   accessible off, elems, lens, lens[*], nb, size_;
+      @ public model boolean offs() {
+      @   return off.length == nb + 1 && (\bigint) off[0] == 0
+      @   && (\forall int b; 0 <= b && b < nb; (\bigint) off[b + 1] == (\bigint) off[b] + lens[b])
+      @   && (\bigint) off[nb] == size_ && elems.length == size_
+      @   && (\forall int b; 0 <= b && b <= nb; 0 <= (\bigint) off[b] && (\bigint) off[b] <= size_)
+      @   && (\forall int c, d; 0 <= c && c <= d && d <= nb; (\bigint) off[c] <= (\bigint) off[d])
+      @   && (\forall int c; 0 <= c && c < nb; c <= (\bigint) off[c]);
+      @ }
+      @*/
+    /*@ // The arena holds the ghost contents, bucket by bucket.
+      @ public model_behavior
+      @   accessible bucketData, bucketData[*], bucketStart, bucketStart[*], lens, lens[*], elems, off, nb;
+      @ public model boolean coupled() {
+      @   return (\forall int b; 0 <= b && b < nb; (\forall int i; 0 <= i && i < lens[b];
+      @     (\bigint) elems[(\bigint) off[b] + i] == bucketData[bucketStart[b] + i]
+      @     && elems[(\bigint) off[b] + i] == bucketData[bucketStart[b] + i]));
+      @ }
+      @ // Every key lies between its bucket's pivots.
+      @ public model_behavior
+      @   accessible elems, off, lens, lens[*], pivots, pivots[*], nb, np;
+      @ public model boolean ranged() {
+      @   return (\forall int b; 0 <= b && b < nb; (\forall int i; 0 <= i && i < lens[b];
+      @       (b < np ==> pivots[b] <= (\bigint) elems[(\bigint) off[b] + i])
+      @       && (0 < b ==> (\bigint) elems[(\bigint) off[b] + i] <= pivots[b - 1])));
+      @ }
+      @ // Pivot c bounds every key of buckets 0..c from below (the prefix elems[0 .. off[c + 1])).
+      @ public model_behavior
+      @   accessible elems, off, pivots, pivots[*], np;
+      @ public model boolean floors() {
+      @   return (\forall int c; 0 <= c && c < np;
+      @       (\forall int k; 0 <= k && k < (\bigint) off[c + 1]; pivots[c] <= (\bigint) elems[k]));
+      @ }
+      @*/
+    /*@ // Facts about a rebuilt arena d with starts s and capacities c (growBucketArray).
+      @ public model_behavior
+      @   accessible lens, lens[*], nb, s[*], c[*];
+      @ public model boolean layoutOk(int[] d, int[] s, int[] c) {
+      @   return d != null && s != null && c != null && lens != null
+      @   && s.length >= nb && c.length >= nb && lens.length >= nb
+      @   && (\forall int t; 0 <= t && t < nb;
+      @        0 <= s[t] && 0 < c[t] && 0 <= lens[t]
+      @        && lens[t] <= c[t]
+      @        && s[t] + c[t] <= d.length)
+      @   && (\forall int t; 0 <= t && t + 1 < nb; s[t] + c[t] <= s[t + 1])
+      @   && (\forall int t, u; 0 <= t && t < u && u < nb; s[t] + c[t] <= s[u]);
+      @ }
+      @ // d/s hold a copy of every bucket's live prefix.
+      @ public model_behavior
+      @   accessible bucketData, bucketData[*], bucketStart, bucketStart[*], lens, lens[*], nb, d[*], s[*];
+      @ public model boolean copied(int[] d, int[] s) {
+      @   return (\forall int c; 0 <= c && c < nb; (\forall int i; 0 <= i && i < lens[c];
+      @       d[s[c] + i] == bucketData[bucketStart[c] + i]));
+      @ }
+      @ // d/s hold the ghost contents, bucket by bucket (coupled() for a rebuilt arena).
+      @ public model_behavior
+      @   accessible elems, off, lens, lens[*], nb, d[*], s[*];
+      @ public model boolean coupledTo(int[] d, int[] s) {
+      @   return (\forall int c; 0 <= c && c < nb; (\forall int i; 0 <= i && i < lens[c];
+      @       (\bigint) elems[(\bigint) off[c] + i] == d[s[c] + i]
+      @       && elems[(\bigint) off[c] + i] == d[s[c] + i]));
+      @ }
+      @ // What layout establishes about its output (before layoutLemma turns it into layoutOk).
+      @ public model_behavior
+      @   accessible bucketCap, bucketCap[*], nb, s[*], c[*];
+      @ public model boolean layoutRaw(int b, int ncap, int[] d, int[] s, int[] c) {
+      @   return (\forall int t; 0 <= t && t < nb; c[t] == (t == b ? ncap : bucketCap[t]))
+      @   && bucketCap[b] < ncap
+      @   && (\forall int t; 0 <= t && t < nb; 0 <= s[t] && s[t] + c[t] <= d.length)
+      @   && (\forall int t, u; 0 <= t && t < u && u < nb; s[t] + c[t] <= s[u]);
+      @ }
+      @*/
+    // NOTE: the element/pivot chain is part of the invariant through ranged() and floors().
+    //   Each predicate is a public model method, so the invariant is a conjunction of five
+    //   atoms; helpers that change the state re-establish the atoms one by one.
+
+    /** Outputs of the last {@link #partition} call (verification only): kept part, moved part, input. */
+    //@ public static ghost \seq pKept;
+    //@ public static ghost \seq pMoved;
+    //@ public static ghost \seq pIn;
+
+    /** Abstract contents (verification only): the keys, bucket by bucket. */
+    //@ public ghost \seq elems;
+    /** Bucket offsets into {@link #elems} (verification only); length {@code nb + 1}. */
+    //@ public ghost \seq off;
 
     /** Default seed for the pseudo-random pivot source. */
     static final long DEFAULT_SEED = 0x9E3779B97F4A7C15L;
@@ -135,6 +223,8 @@ public class QuickHeap {
         np = 0;
         size_ = 0;
         state = seed;
+        //@ set elems = \seq_empty;
+        //@ set off = (\seq_def int c; 0; 2; 0);
     }
 
     /** Returns the number of stored elements. */
@@ -155,16 +245,9 @@ public class QuickHeap {
 
     /** Inserts {@code x}. */
     /*@ public normal_behavior
-      @   assignable size_, lens[*], bucketData, bucketData[*], bucketStart, bucketCap;
-      @   ensures size_ == \old(size_) + 1;
-      @   ensures (\forall int v;
-      @       (\sum int b2; 0 <= b2 && b2 < nb;
-      @         (\sum int i; 0 <= i && i < lens[b2];
-      @           (bucketData[bucketStart[b2] + i] == v ? 1 : 0)))
-      @       == \old((\sum int b2; 0 <= b2 && b2 < nb;
-      @         (\sum int i; 0 <= i && i < lens[b2];
-      @           (bucketData[bucketStart[b2] + i] == v ? 1 : 0))))
-      @         + (v == x ? 1 : 0));
+      @   requires size_ < Integer.MAX_VALUE / 2 && bucketData.length <= Integer.MAX_VALUE / 2;
+      @   assignable size_, lens[*], bucketData, bucketData[*], bucketStart, bucketCap, elems, off;
+      @   ensures \dl_seqPerm(elems, \seq_concat(\old(elems), \seq_singleton(x)));
       @*/
     public void push(int x) {
         appendToBucket(classify(x), x);
@@ -175,11 +258,18 @@ public class QuickHeap {
      *
      * @throws IllegalArgumentException if the heap is empty
      */
-    //@ public normal_behavior
-    //@   requires 0 < size_;
-    //@   assignable state, nb, np, size_, bucketData[*], bucketStart, bucketCap, lens, pivots,
-    //@             bucketStart[*], bucketCap[*], lens[*], pivots[*];
-    //@   ensures size_ == \old(size_) - 1;
+    /*@ public normal_behavior
+      @   requires elems.length > 0;
+      @   assignable state, nb, np, size_, bucketData[*], bucketStart, bucketCap, lens, pivots,
+      @             bucketStart[*], bucketCap[*], lens[*], pivots[*], elems, off, pKept, pMoved, pIn;
+      @   ensures \dl_seqPerm(\old(elems), \seq_concat(\seq_singleton(\result), elems));
+      @   ensures (\forall int i; 0 <= i && i < elems.length; \result <= (\bigint) elems[i]);
+      @ also public exceptional_behavior
+      @   requires elems.length == 0;
+      @   assignable \nothing;
+      @   signals_only IllegalArgumentException;
+      @   signals (IllegalArgumentException e) elems == \old(elems);
+      @*/
     public int pop() {
         if (size_ == 0) {
             throw new IllegalArgumentException("empty");
@@ -188,90 +278,22 @@ public class QuickHeap {
     }
 
     /**
-     * The drain phase of {@link #pop()}: while the bottom bucket holds more than one
-     * element, partition it (moving the small side into a fresh bottom bucket below a
-     * new pivot) until it holds exactly one, then remove that element and decrement
-     * {@code size_}. The loop is factored into this non-public helper because the
-     * pre/postconditions (which may use {@code \old}) carry the whole picture — loop
-     * invariants may not use {@code \old}. The {@code helper} annotation suspends KeY's
-     * implicit invariant obligation; the explicit clauses below carry it instead, so
-     * {@code pop()} re-establishes the class invariant through this contract.
+     * Removes and returns a minimum: partitions the bottom bucket until it holds a single
+     * element (or the partition finds that its pivot is already a minimum).
      */
-    //@ helper
     /*@ private normal_behavior
-      @   requires bucketData != null && bucketStart != null && bucketCap != null
-      @       && lens != null && pivots != null
-      @       && bucketData != bucketStart && bucketData != bucketCap && bucketData != lens
-      @       && bucketData != pivots && bucketStart != bucketCap && bucketStart != lens
-      @       && bucketStart != pivots && bucketCap != lens && bucketCap != pivots && lens != pivots
-      @       && 0 <= np && nb == np + 1
-      @       && bucketStart.length == bucketCap.length && bucketCap.length == lens.length
-      @       && bucketStart.length >= nb && pivots.length >= np
-      @       && (\forall int b; 0 <= b && b < nb;
-      @            0 <= bucketStart[b] && 0 < bucketCap[b] && 1 <= lens[b]
-      @            && lens[b] <= bucketCap[b]
-      @            && bucketStart[b] + bucketCap[b] <= bucketData.length)
-      @       && (\forall int b; 0 <= b && b + 1 < nb;
-      @            bucketStart[b] + bucketCap[b] <= bucketStart[b + 1])
-      @       && (\forall int i, j; 0 <= i && i <= j && j < np; pivots[i] >= pivots[j])
-      @       && (\forall int b; 0 <= b && b < nb;
-      @            (\forall int j; 0 <= j && j < lens[b];
-      @              (b < np ==> (pivots[b] <= bucketData[bucketStart[b] + j]))
-      @              && (0 < b ==> (bucketData[bucketStart[b] + j] <= pivots[b - 1]))))
-      @       && size_ == (\sum int b; 0 <= b && b < nb; lens[b])
-      @       && 0 < size_;
+      @   requires \invariant_for(this) && elems.length > 0;
       @   assignable state, nb, np, size_, bucketData[*], bucketStart, bucketCap, lens, pivots,
-      @             bucketStart[*], bucketCap[*], lens[*], pivots[*];
-      @   ensures bucketData != null && bucketStart != null && bucketCap != null
-      @       && lens != null && pivots != null
-      @       && bucketData != bucketStart && bucketData != bucketCap && bucketData != lens
-      @       && bucketData != pivots && bucketStart != bucketCap && bucketStart != lens
-      @       && bucketStart != pivots && bucketCap != lens && bucketCap != pivots && lens != pivots
-      @       && 0 <= np && nb == np + 1
-      @       && bucketStart.length == bucketCap.length && bucketCap.length == lens.length
-      @       && bucketStart.length >= nb && pivots.length >= np
-      @       && (\forall int b; 0 <= b && b < nb;
-      @            0 <= bucketStart[b] && 0 < bucketCap[b] && 0 <= lens[b]
-      @            && lens[b] <= bucketCap[b]
-      @            && bucketStart[b] + bucketCap[b] <= bucketData.length)
-      @       && (\forall int b; 0 <= b && b + 1 < nb;
-      @            bucketStart[b] + bucketCap[b] <= bucketStart[b + 1])
-      @       && (\forall int i, j; 0 <= i && i <= j && j < np; pivots[i] >= pivots[j])
-      @       && (\forall int b; 0 <= b && b < nb;
-      @            (\forall int j; 0 <= j && j < lens[b];
-      @              (b < np ==> (pivots[b] <= bucketData[bucketStart[b] + j]))
-      @              && (0 < b ==> (bucketData[bucketStart[b] + j] <= pivots[b - 1]))))
-      @       && size_ == (\sum int b; 0 <= b && b < nb; lens[b])
-      @       && (\forall int b; 0 <= b && b + 1 < nb; 1 <= lens[b])
-      @       && (0 < size_ ==> 1 <= lens[nb - 1])
-      @       && (size_ == 0 <==> (nb == 1 && lens[0] == 0))
-      @       && size_ == \old(size_) - 1;
+      @             bucketStart[*], bucketCap[*], lens[*], pivots[*], elems, off, pKept, pMoved, pIn;
+      @   ensures \invariant_for(this);
+      @   ensures \dl_seqPerm(\old(elems), \seq_concat(\seq_singleton(\result), elems))
+      @       && (\forall int i; 0 <= i && i < elems.length; \result <= (\bigint) elems[i]);
       @*/
-    private int drainBottom() {
-        int origSize = size_;
-        /*@ loop_invariant
-          @   bucketData != null && bucketStart != null && bucketCap != null
-          @   && lens != null && pivots != null && 0 <= np && nb == np + 1
-          @   && bucketData != bucketStart && bucketData != bucketCap && bucketData != lens
-          @   && bucketData != pivots && bucketStart != bucketCap && bucketStart != lens
-          @   && bucketStart != pivots && bucketCap != lens && bucketCap != pivots && lens != pivots
-          @   && bucketStart.length == bucketCap.length && bucketCap.length == lens.length
-          @   && bucketStart.length >= nb && pivots.length >= np
-          @   && (\forall int b; 0 <= b && b < nb;
-          @        0 <= bucketStart[b] && 0 < bucketCap[b] && 1 <= lens[b]
-          @        && lens[b] <= bucketCap[b]
-          @        && bucketStart[b] + bucketCap[b] <= bucketData.length)
-          @   && (\forall int b; 0 <= b && b + 1 < nb;
-          @        bucketStart[b] + bucketCap[b] <= bucketStart[b + 1])
-          @   && (\forall int i, j; 0 <= i && i <= j && j < np; pivots[i] >= pivots[j])
-          @   && (\forall int b; 0 <= b && b < nb;
-          @        (\forall int j; 0 <= j && j < lens[b];
-          @          (b < np ==> (pivots[b] <= bucketData[bucketStart[b] + j]))
-          @          && (0 < b ==> (bucketData[bucketStart[b] + j] <= pivots[b - 1]))))
-          @   && size_ == (\sum int b; 0 <= b && b < nb; lens[b])
-          @   && size_ == origSize && 0 < origSize;
+    private /*@ helper @*/ int drainBottom() {
+        //@ ghost \seq e0 = elems;
+        /*@ loop_invariant \invariant_for(this) && \dl_seqPerm(e0, elems) && elems.length > 0;
           @ assignable state, nb, np, size_, bucketData[*], bucketStart, bucketCap, lens, pivots,
-          @           bucketStart[*], bucketCap[*], lens[*], pivots[*];
+          @           bucketStart[*], bucketCap[*], lens[*], pivots[*], elems, off, pKept, pMoved, pIn;
           @ decreases lens[nb - 1];
           @*/
         while (lens[nb - 1] > 1) {
@@ -279,82 +301,290 @@ public class QuickHeap {
             int base = bucketStart[nb - 1];
             int pidx = randomIndex(len);
             int p = bucketData[base + pidx];
-            int[] b = new int[len];
-            /*@ loop_invariant 0 <= c && c <= len && b.length == len
-              @   && (\forall int t; 0 <= t && t < c; b[t] == bucketData[base + t]);
-              @ assignable b[*];
-              @ decreases len - c;
-              @*/
-            for (int c = 0; c < len; c++) {
-                b[c] = bucketData[base + c];
-            }
+            int[] b = copyBottom(base, len);
             int[] moved = new int[len];
             int kept = partition(b, len, pidx, moved);
             int movedLen = len - kept;
             if (movedLen == 0) {
                 // Partition moved nothing: every element is >= p (equal ones only before the
                 // pivot), so p is a minimum of the bottom bucket — hence a global minimum.
-                /*@ loop_invariant
-                  @   0 <= pidx && pidx <= j && j + 1 <= len
-                  @   && (\forall int t; 0 <= t && t < pidx; bucketData[base + t] == b[t])
-                  @   && (\forall int t; pidx <= t && t < j; bucketData[base + t] == b[t + 1])
-                  @   && (\forall int t; j <= t && t < len; bucketData[base + t] == b[t])
-                  @   && (0 < np ==>
-                  @       (\forall int t; 0 <= t && t < len; b[t] <= pivots[np - 1]));
-                  @ assignable bucketData[base + pidx .. base + len - 1];
-                  @ decreases len - 1 - j;
-                  @*/
-                for (int j = pidx; j + 1 < len; j++) {
-                    bucketData[base + j] = bucketData[base + j + 1];
-                }
-                lens[nb - 1] = len - 1;
-                size_--;
-                return p;
+                return removePivot(base, len, pidx, p);
             }
-            // Write the kept prefix back into the bottom bucket's region...
-            /*@ loop_invariant 0 <= ck && ck <= kept && 1 <= kept && kept <= len
-              @   && (\forall int t; 0 <= t && t < ck; bucketData[base + t] == b[t]);
-              @ assignable bucketData[base .. base + kept - 1];
-              @ decreases kept - ck;
-              @*/
-            for (int ck = 0; ck < kept; ck++) {
-                bucketData[base + ck] = b[ck];
-            }
-            lens[nb - 1] = kept;
-            // The kept prefix is exactly the shrunk bottom region; the moved elements take
-            // the vacated tail of the old region as the fresh bottom bucket.
-            bucketCap[nb - 1] = kept;
-            // ... and the moved elements into the fresh bottom bucket right after it.
-            /*@ loop_invariant 0 <= cm && cm <= movedLen && movedLen == len - kept
-              @   && (\forall int t; 0 <= t && t < cm;
-              @        bucketData[base + kept + t] == moved[t]);
-              @ assignable bucketData[base + kept .. base + len - 1];
-              @ decreases movedLen - cm;
-              @*/
-            for (int cm = 0; cm < movedLen; cm++) {
-                bucketData[base + kept + cm] = moved[cm];
-            }
-            if (nb >= bucketStart.length) {
-                growBucketCapacity();
-            }
-            bucketStart[nb] = base + kept;
-            bucketCap[nb] = movedLen;
-            lens[nb] = movedLen;
-            nb++;
-            if (np >= pivots.length) {
-                growPivotCapacity();
-            }
-            pivots[np] = p;
-            np++;
+            splitBottom(base, len, kept, movedLen, b, moved, p);
         }
+        return takeLast();
+    }
+
+    /** Copies the bottom bucket's live region {@code bucketData[base .. base + len)}. */
+    /*@ private normal_behavior
+      @   requires bucketData != null && 0 <= base && 0 < len && base + len <= bucketData.length;
+      @   assignable \nothing;
+      @   ensures \fresh(\result) && \result.length == len
+      @       && (\forall int t; 0 <= t && t < len; \result[t] == bucketData[base + t]);
+      @*/
+    private /*@ helper @*/ int[] copyBottom(int base, int len) {
+        int[] b = new int[len];
+        /*@ loop_invariant 0 <= c && c <= len && b.length == len
+          @   && (\forall int t; 0 <= t && t < c; b[t] == bucketData[base + t]);
+          @ assignable b[*];
+          @ decreases len - c;
+          @*/
+        for (int c = 0; c < len; c++) {
+            b[c] = bucketData[base + c];
+        }
+        return b;
+    }
+
+    /**
+     * The partition moved nothing: {@code p = bucketData[base + pidx]} is a minimum of the
+     * bottom bucket. Removes it by shifting the rest of the bucket down by one.
+     */
+    /*@ private normal_behavior
+      @   requires \invariant_for(this);
+      @   requires base == bucketStart[nb - 1] && len == lens[nb - 1] && 1 < len
+      @       && 0 <= pidx && pidx < len && p == bucketData[base + pidx]
+      @       && (\forall int t; 0 <= t && t < len; p <= bucketData[base + t]);
+      @   assignable bucketData[*], lens[*], size_, elems, off;
+      @   ensures \invariant_for(this) && \result == p;
+      @   ensures \dl_seqPerm(\old(elems), \seq_concat(\seq_singleton(\result), elems))
+      @       && (\forall int i; 0 <= i && i < elems.length; \result <= (\bigint) elems[i]);
+      @*/
+    private /*@ helper @*/ int removePivot(int base, int len, int pidx, int p) {
+        coupledAt(nb - 1, pidx);
+        if (np > 0) {
+            rangedAt(nb - 1, pidx);
+        }
+        bottomBound(p);
+        removePerm();
+        //@ ghost \seq e0 = elems;
+        //@ ghost \seq f0 = off;
+        //@ assert e0 == \seq_concat(\dl_seqSub(e0, 0, (\bigint) f0[nb - 1] + pidx), \seq_concat(\seq_singleton(p), \dl_seqSub(e0, (\bigint) f0[nb - 1] + pidx + 1, e0.length)));
+        shiftDown(base, len, pidx);
+        lens[nb - 1] = len - 1;
+        size_--;
+        //@ set elems = \seq_concat(\dl_seqSub(e0, 0, (\bigint) f0[nb - 1] + pidx), \dl_seqSub(e0, (\bigint) f0[nb - 1] + pidx + 1, e0.length));
+        //@ set off = (\seq_def int c; 0; nb + 1; c < nb ? (\bigint) f0[c] : (\bigint) f0[c] - 1);
+        return p;
+    }
+
+    /** Shifts {@code bucketData[base + pidx + 1 .. base + len)} down by one slot. */
+    /*@ private normal_behavior
+      @   requires bucketData != null && 0 <= base && 0 <= pidx && pidx < len && base + len <= bucketData.length;
+      @   assignable bucketData[base + pidx .. base + len - 1];
+      @   ensures (\forall int t; 0 <= t && t < pidx; bucketData[base + t] == \old(bucketData[base + t]))
+      @       && (\forall int t; pidx <= t && t + 1 < len; bucketData[base + t] == \old(bucketData[base + t + 1]));
+      @*/
+    private /*@ helper @*/ void shiftDown(int base, int len, int pidx) {
+        /*@ loop_invariant
+          @   pidx <= j && j + 1 <= len
+          @   && (\forall int t; 0 <= t && t < pidx; bucketData[base + t] == \old(bucketData[base + t]))
+          @   && (\forall int t; pidx <= t && t < j; bucketData[base + t] == \old(bucketData[base + t + 1]))
+          @   && (\forall int t; j <= t && t < len; bucketData[base + t] == \old(bucketData[base + t]));
+          @ assignable bucketData[base + pidx .. base + len - 1];
+          @ decreases len - 1 - j;
+          @*/
+        for (int j = pidx; j + 1 < len; j++) {
+            bucketData[base + j] = bucketData[base + j + 1];
+        }
+    }
+
+    /** Verification lemma: removing one occurrence of {@code x} is a rotation of it to the front. */
+    /*@ private normal_behavior
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int x; (\forall \seq A; (\forall \seq B; (\forall \seq S;
+      @       S == \seq_concat(A, \seq_concat(\seq_singleton(x), B))
+      @       ==> \dl_seqPerm(S, \seq_concat(\seq_singleton(x), \seq_concat(A, B)))))));
+      @*/
+    private static /*@ helper @*/ void removePerm() {
+    }
+
+    /**
+     * Verification lemma: a value that bounds the bottom bucket from below (and is itself in
+     * the bottom bucket's pivot range) bounds every key.
+     */
+    /*@ private normal_behavior
+      @   requires shape() && offs() && coupled() && ranged() && floors();
+      @   requires 1 <= lens[nb - 1]
+      @       && (\forall int t; 0 <= t && t < lens[nb - 1]; p <= bucketData[bucketStart[nb - 1] + t])
+      @       && (0 < np ==> p <= pivots[np - 1]);
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int k; 0 <= k && k < size_; p <= (\bigint) elems[k]);
+      @*/
+    private /*@ helper @*/ void bottomBound(int p) {
+        offAt(nb - 1);
+        if (np > 0) {
+            floorsAt(np - 1);
+        }
+        coupledBottom();
+    }
+
+    /** Verification lemma: {@link #coupled()} for the bottom bucket, by global index. */
+    /*@ private normal_behavior
+      @   requires shape() && offs() && coupled();
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int k; (\bigint) off[nb - 1] <= k && k < size_;
+      @       (\bigint) elems[k] == bucketData[bucketStart[nb - 1] + (k - (\bigint) off[nb - 1])]);
+      @*/
+    private /*@ helper @*/ void coupledBottom() {
+        offAt(nb - 1);
+    }
+
+
+    /**
+     * Splits the bottom bucket after a partition: the kept part {@code b[0 .. kept)} stays as
+     * bucket {@code nb - 1}, the moved part {@code moved[0 .. movedLen)} becomes a new bottom
+     * bucket, and {@code p} becomes the new last pivot.
+     */
+    /*@ private normal_behavior
+      @   requires \invariant_for(this);
+      @   requires base == bucketStart[nb - 1] && len == lens[nb - 1] && 1 < len
+      @       && 1 <= kept && kept < len && movedLen == len - kept
+      @       && b != null && moved != null && b.length >= len && moved.length >= len
+      @       && b != moved && b != bucketData && b != bucketStart && b != bucketCap && b != lens
+      @       && b != pivots && moved != bucketData && moved != bucketStart && moved != bucketCap
+      @       && moved != lens && moved != pivots;
+      @   requires (\forall int t; 0 <= t && t < kept; p <= b[t])
+      @       && (\forall int t; 0 <= t && t < movedLen; moved[t] <= p)
+      @       && (0 < np ==> p <= pivots[np - 1]);
+      @   requires pKept.length == kept && pMoved.length == movedLen && pIn.length == len
+      @       && (\forall int t; 0 <= t && t < kept; pKept[t] == b[t])
+      @       && (\forall int t; 0 <= t && t < movedLen; pMoved[t] == moved[t])
+      @       && (\forall int t; 0 <= t && t < len; pIn[t] == elems[(\bigint) off[nb - 1] + t])
+      @       && \dl_seqPerm(\seq_concat(pKept, pMoved), pIn);
+      @   assignable bucketData[*], bucketStart, bucketCap, lens, pivots, bucketStart[*], bucketCap[*],
+      @       lens[*], pivots[*], nb, np, elems, off;
+      @   ensures \invariant_for(this) && \dl_seqPerm(\old(elems), elems) && lens[nb - 1] == movedLen;
+      @*/
+    private /*@ helper @*/ void splitBottom(int base, int len, int kept, int movedLen, int[] b, int[] moved, int p) {
+        // Write the kept prefix back into the bottom bucket's region...
+        /*@ loop_invariant 0 <= ck && ck <= kept
+          @   && (\forall int t; 0 <= t && t < ck; bucketData[base + t] == b[t]);
+          @ assignable bucketData[base .. base + kept - 1];
+          @ decreases kept - ck;
+          @*/
+        for (int ck = 0; ck < kept; ck++) {
+            bucketData[base + ck] = b[ck];
+        }
+        lens[nb - 1] = kept;
+        // The kept prefix is exactly the shrunk bottom region; the moved elements take
+        // the vacated tail of the old region as the fresh bottom bucket.
+        bucketCap[nb - 1] = kept;
+        // ... and the moved elements into the fresh bottom bucket right after it.
+        /*@ loop_invariant 0 <= cm && cm <= movedLen
+          @   && (\forall int t; 0 <= t && t < cm;
+          @        bucketData[base + kept + t] == moved[t]);
+          @ assignable bucketData[base + kept .. base + len - 1];
+          @ decreases movedLen - cm;
+          @*/
+        for (int cm = 0; cm < movedLen; cm++) {
+            bucketData[base + kept + cm] = moved[cm];
+        }
+        if (nb >= bucketStart.length) {
+            growBucketCapacity();
+        }
+        bucketStart[nb] = base + kept;
+        bucketCap[nb] = movedLen;
+        lens[nb] = movedLen;
+        nb++;
+        if (np >= pivots.length) {
+            growPivotCapacity();
+        }
+        pivots[np] = p;
+        np++;
+    }
+
+    /** Verification lemma: moving the last element {@code x} of a sequence to the front permutes it. */
+    /*@ private normal_behavior
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int x; (\forall \seq A; (\forall \seq S; S == \seq_concat(A, \seq_singleton(x))
+      @       ==> \dl_seqPerm(S, \seq_concat(\seq_singleton(x), A)))));
+      @*/
+    private static /*@ helper @*/ void rotPerm() {
+    }
+
+    /**
+     * Verification lemma: when the bottom bucket holds one element, it is the last key of
+     * {@link #elems} and a minimum of all keys.
+     */
+    /*@ private normal_behavior
+      @   requires shape() && offs() && coupled() && ranged() && floors() && lens[nb - 1] == 1;
+      @   assignable \strictly_nothing;
+      @   ensures elems[size_ - 1] == bucketData[bucketStart[nb - 1]]
+      @       && (\bigint) off[nb - 1] == size_ - 1
+      @       && (\forall int k; 0 <= k && k < size_; bucketData[bucketStart[nb - 1]] <= (\bigint) elems[k]);
+      @*/
+    private /*@ helper @*/ void bottomMin() {
+        coupledAt(nb - 1, 0);
+        offAt(nb - 1);
+        if (np > 0) {
+            rangedAt(nb - 1, 0);
+            floorsAt(np - 1);
+        }
+    }
+
+    /** Verification lemma: one instance of {@link #coupled()}. */
+    /*@ private normal_behavior
+      @   requires coupled() && 0 <= b && b < nb && 0 <= i && i < lens[b];
+      @   assignable \strictly_nothing;
+      @   ensures (\bigint) elems[(\bigint) off[b] + i] == bucketData[bucketStart[b] + i]
+      @       && elems[(\bigint) off[b] + i] == bucketData[bucketStart[b] + i];
+      @*/
+    private /*@ helper @*/ void coupledAt(int b, int i) {
+    }
+
+    /** Verification lemma: one instance of {@link #ranged()}. */
+    /*@ private normal_behavior
+      @   requires ranged() && 0 <= b && b < nb && 0 <= i && i < lens[b];
+      @   assignable \strictly_nothing;
+      @   ensures (b < np ==> pivots[b] <= (\bigint) elems[(\bigint) off[b] + i])
+      @       && (0 < b ==> (\bigint) elems[(\bigint) off[b] + i] <= pivots[b - 1]);
+      @*/
+    private /*@ helper @*/ void rangedAt(int b, int i) {
+    }
+
+    /** Verification lemma: one instance of {@link #floors()}. */
+    /*@ private normal_behavior
+      @   requires floors() && 0 <= c && c < np;
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int k; 0 <= k && k < (\bigint) off[c + 1]; pivots[c] <= (\bigint) elems[k]);
+      @*/
+    private /*@ helper @*/ void floorsAt(int c) {
+    }
+
+    /** Verification lemma: one instance of the offset recurrence in {@link #offs()}. */
+    /*@ private normal_behavior
+      @   requires offs() && 0 <= b && b < nb;
+      @   assignable \strictly_nothing;
+      @   ensures (\bigint) off[b + 1] == (\bigint) off[b] + lens[b];
+      @*/
+    private /*@ helper @*/ void offAt(int b) {
+    }
+
+
+    /** The bottom bucket holds a single element, a minimum: removes and returns it. */
+    /*@ private normal_behavior
+      @   requires \invariant_for(this) && lens[nb - 1] == 1;
+      @   assignable nb, np, size_, lens[0], elems, off;
+      @   ensures \invariant_for(this);
+      @   ensures \dl_seqPerm(\old(elems), \seq_concat(\seq_singleton(\result), elems))
+      @       && (\forall int i; 0 <= i && i < elems.length; \result <= (\bigint) elems[i]);
+      @*/
+    private /*@ helper @*/ int takeLast() {
         int x = bucketData[bucketStart[nb - 1]];
+        bottomMin();
+        rotPerm();
+        //@ ghost \seq e0 = elems;
+        //@ assert e0 == \seq_concat(\dl_seqSub(e0, 0, e0.length - 1), \seq_singleton(x));
         if (np > 0) {
             nb--;
             np--;
+            //@ set off = \dl_seqSub(off, 0, nb + 1);
         } else {
             lens[0] = 0;
+            //@ set off = (\seq_def int c; 0; 2; 0);
         }
         size_--;
+        //@ set elems = \dl_seqSub(e0, 0, e0.length - 1);
         return x;
     }
 
@@ -454,64 +684,230 @@ public class QuickHeap {
     /*@ private normal_behavior
       @   requires 0 <= b && b < nb
       @       && (b < np ==> pivots[b] <= x) && (0 < b ==> x <= pivots[b - 1]);
-      @   assignable size_, lens[*], bucketData, bucketData[*], bucketStart, bucketCap;
-      @   ensures size_ == \old(size_) + 1;
-      @   ensures lens[b] == \old(lens[b]) + 1;
-      @   ensures bucketData[bucketStart[b] + \old(lens[b])] == x;
-      @   ensures (\forall int j; 0 <= j && j < \old(lens[b]);
-      @            bucketData[bucketStart[b] + j] == \old(bucketData[\old(bucketStart[b]) + j]));
-      @   ensures (\forall int b2; 0 <= b2 && b2 < nb && b2 != b;
-      @            lens[b2] == \old(lens[b2]));
-      @   ensures (\forall int v;
-      @       (\sum int b2; 0 <= b2 && b2 < nb;
-      @         (\sum int i; 0 <= i && i < lens[b2];
-      @           (bucketData[bucketStart[b2] + i] == v ? 1 : 0)))
-      @       == \old((\sum int b2; 0 <= b2 && b2 < nb;
-      @         (\sum int i; 0 <= i && i < lens[b2];
-      @           (bucketData[bucketStart[b2] + i] == v ? 1 : 0))))
-      @         + (v == x ? 1 : 0));
+      @   requires size_ < Integer.MAX_VALUE / 2 && bucketData.length <= Integer.MAX_VALUE / 2;
+      @   assignable size_, lens[*], bucketData, bucketData[*], bucketStart, bucketCap, elems, off;
+      @   ensures \dl_seqPerm(elems, \seq_concat(\old(elems), \seq_singleton(x)));
       @*/
     private void appendToBucket(int b, int x) {
         if (lens[b] == bucketCap[b]) {
             growBucketArray(b);
         }
-        bucketData[bucketStart[b] + lens[b]] = x;
-        lens[b]++;
-        size_++;
-        splitSizeAt(b);
-        splitCountAt(b);
+        splitAt(b, x);
+        int slot = bucketStart[b] + lens[b];
+        int len1 = lens[b] + 1;
+        int sz1 = size_ + 1;
+        appendStep(b, x, slot, len1, sz1);
     }
 
-    /** Verification lemma: one-step `bsum` split for the multiset count. */
-    /*@ normal_behavior
-      @   requires 0 <= b && b < nb;
+    /**
+     * Verification lemma: splitting {@code elems} anywhere and inserting {@code x} at the
+     * split point permutes appending {@code x}. Quantified over the two halves so that
+     * KeY never sees an equation with {@code elems} on both sides.
+     */
+    /*@ private normal_behavior
       @   assignable \strictly_nothing;
-      @   ensures (\forall int v;
-      @       (\sum int b2; 0 <= b2 && b2 < nb;
-      @         (\sum int i; 0 <= i && i < lens[b2];
-      @           (bucketData[bucketStart[b2] + i] == v ? 1 : 0)))
-      @       == (\sum int b2; 0 <= b2 && b2 < b;
-      @             (\sum int i; 0 <= i && i < lens[b2];
-      @               (bucketData[bucketStart[b2] + i] == v ? 1 : 0)))
-      @        + (\sum int i; 0 <= i && i < lens[b];
-      @             (bucketData[bucketStart[b] + i] == v ? 1 : 0))
-      @        + (\sum int b2; b + 1 <= b2 && b2 < nb;
-      @             (\sum int i; 0 <= i && i < lens[b2];
-      @               (bucketData[bucketStart[b2] + i] == v ? 1 : 0))));
+      @   ensures (\forall \seq A; (\forall \seq B; \seq_concat(A, B) == elems
+      @       ==> \dl_seqPerm(\seq_concat(\seq_concat(A, \seq_singleton(x)), B),
+      @                       \seq_concat(elems, \seq_singleton(x)))));
       @*/
-    void splitCountAt(int b) {
+    private /*@ helper @*/ void insertPerm(int x) {
     }
 
-    /** Verification lemma: one-step `bsum` split for the size bookkeeping. */
-    /*@ normal_behavior
-      @   requires 0 <= b && b < nb;
+    /** Verification lemma: inserting {@code x} at the end of bucket {@code b} permutes appending it. */
+    /*@ private normal_behavior
+      @   requires 0 <= b && b < nb && off.length == nb + 1
+      @       && 0 <= (\bigint) off[b + 1] && (\bigint) off[b + 1] <= elems.length;
       @   assignable \strictly_nothing;
-      @   ensures size_ == (\sum int i; 0 <= i && i < nb; lens[i])
-      @       ==> size_ == (\sum int i; 0 <= i && i < b; lens[i])
-      @           + lens[b]
-      @           + (\sum int i; b + 1 <= i && i < nb; lens[i]);
+      @   ensures \dl_seqPerm(\seq_concat(\seq_concat(\dl_seqSub(elems, 0, (\bigint) off[b + 1]),
+      @               \seq_singleton(x)), \dl_seqSub(elems, (\bigint) off[b + 1], elems.length)),
+      @           \seq_concat(elems, \seq_singleton(x)));
       @*/
-    void splitSizeAt(int b) {
+    private /*@ helper @*/ void splitAt(int b, int x) {
+        insertPerm(x);
+    }
+
+    /** Verification lemma: the slot after bucket {@code b} holds no live element. */
+    /*@ private normal_behavior
+      @   requires bucketData != null && bucketStart != null && bucketCap != null && lens != null
+      @       && bucketStart.length == bucketCap.length && bucketCap.length == lens.length
+      @       && nb <= bucketStart.length;
+      @   requires (\forall int c; 0 <= c && c < nb;
+      @            0 <= bucketStart[c] && 0 <= lens[c] && lens[c] <= bucketCap[c]
+      @            && bucketStart[c] + bucketCap[c] <= bucketData.length);
+      @   requires (\forall int c, d; 0 <= c && c < d && d < nb;
+      @            bucketStart[c] + bucketCap[c] <= bucketStart[d]);
+      @   requires 0 <= b && b < nb && lens[b] < bucketCap[b]
+      @       && (\bigint) slot == (\bigint) bucketStart[b] + lens[b];
+      @   assignable \strictly_nothing;
+      @   ensures 0 <= slot && slot < bucketData.length;
+      @   ensures (\forall int c; 0 <= c && c < nb; (\forall int i; 0 <= i && i < lens[c];
+      @       bucketStart[c] + i != slot));
+      @   ensures (\forall int c; 0 <= c && c < nb;
+      @       bucketStart[c] + lens[c] <= slot || slot < bucketStart[c]);
+      @*/
+    private /*@ helper @*/ void slotFree(int b, int slot) {
+    }
+
+    /** Stores {@code x} in the free slot after bucket {@code b} and updates the ghost view. */
+    /*@ private normal_behavior
+      @   requires \invariant_for(this);
+      @   requires 0 <= b && b < nb && lens[b] < bucketCap[b]
+      @       && (b < np ==> pivots[b] <= x) && (0 < b ==> x <= pivots[b - 1]);
+      @   requires size_ < Integer.MAX_VALUE / 2;
+      @   requires (\bigint) slot == (\bigint) bucketStart[b] + lens[b]
+      @       && (\bigint) len1 == (\bigint) lens[b] + 1 && (\bigint) sz1 == (\bigint) size_ + 1;
+      @   assignable size_, lens[b], bucketData[slot], elems, off;
+      @   ensures \invariant_for(this);
+      @   ensures elems == \seq_concat(\seq_concat(\dl_seqSub(\old(elems), 0, (\bigint) \old(off[b + 1])),
+      @               \seq_singleton(x)), \dl_seqSub(\old(elems), (\bigint) \old(off[b + 1]), \old(elems).length));
+      @*/
+    private /*@ helper @*/ void appendStep(int b, int x, int slot, int len1, int sz1) {
+        slotFree(b, slot);
+        storeAt(slot, x);
+        bucketFacts(b);
+        bump(b, x, len1, sz1);
+    }
+
+    /** Stores {@code x} at the free arena index {@code slot}; the invariant is unaffected. */
+    /*@ private normal_behavior
+      @   requires bucketData != null && bucketStart != null && lens != null && pivots != null
+      @       && bucketData != bucketStart && bucketData != lens && bucketData != pivots
+      @       && nb <= bucketStart.length && nb <= lens.length && 0 <= slot && slot < bucketData.length;
+      @   requires (\forall int c; 0 <= c && c < nb;
+      @       bucketStart[c] + lens[c] <= slot || slot < bucketStart[c]);
+      @   requires coupled();
+      @   assignable bucketData[slot];
+      @   ensures bucketData[slot] == x;
+      @   ensures coupled();
+      @*/
+    private /*@ helper @*/ void storeAt(int slot, int x) {
+        bucketData[slot] = x;
+    }
+
+
+    /** Verification lemma: bucket {@code b}'s slice of {@link #coupled()} and {@link #ranged()}, plus its next slot. */
+    /*@ private normal_behavior
+      @   requires coupled() && ranged() && 0 <= b && b < nb;
+      @   requires bucketData != null && bucketStart != null && lens != null && pivots != null
+      @       && nb <= lens.length && nb <= bucketStart.length && 0 <= np && nb == np + 1 && np <= pivots.length;
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int i; 0 <= i && i < lens[b];
+      @       (\bigint) elems[(\bigint) off[b] + i] == bucketData[bucketStart[b] + i]
+      @       && elems[(\bigint) off[b] + i] == bucketData[bucketStart[b] + i]);
+      @   ensures (\forall int i; 0 <= i && i < lens[b];
+      @       (b < np ==> pivots[b] <= (\bigint) elems[(\bigint) off[b] + i])
+      @       && (0 < b ==> (\bigint) elems[(\bigint) off[b] + i] <= pivots[b - 1]));
+      @*/
+    private /*@ helper @*/ void bucketFacts(int b) {
+    }
+
+    /** Verification lemma: a key admitted to bucket {@code b} lies above every later pivot. */
+    /*@ private normal_behavior
+      @   requires pivots != null && 0 <= np && np <= pivots.length && 0 <= b
+      @       && (\forall int i, j; 0 <= i && i <= j && j < np; pivots[i] >= pivots[j])
+      @       && (b < np ==> pivots[b] <= x);
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int c; b <= c && c < np; pivots[c] <= x);
+      @*/
+    private /*@ helper @*/ void floorX(int b, int x) {
+    }
+
+    /** Verification lemma: bucket ends from {@code b} on do not lie before bucket {@code b}'s end. */
+    /*@ private normal_behavior
+      @   requires (\forall int c, d; 0 <= c && c <= d && d <= nb; (\bigint) off[c] <= (\bigint) off[d]);
+      @   requires 0 <= b && b < nb && nb <= Integer.MAX_VALUE;
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int c; b <= c && c < nb; (\bigint) off[b + 1] <= (\bigint) off[c + 1]);
+      @   ensures (\forall int c; 0 <= c && c < b; (\bigint) off[c + 1] <= (\bigint) off[b + 1]);
+      @*/
+    private /*@ helper @*/ void offMono(int b) {
+    }
+
+    /** Verification lemma: {@code floors()} of the state after inserting {@code x} at the end of bucket {@code b}. */
+    /*@ private normal_behavior
+      @   requires pivots != null && 0 <= b && b < nb && nb == np + 1 && nb <= Integer.MAX_VALUE
+      @       && off.length == nb + 1 && 0 <= (\bigint) off[b + 1] && (\bigint) off[b + 1] <= elems.length;
+      @   requires (\forall int c; 0 <= c && c < np;
+      @       (\forall int k; 0 <= k && k < (\bigint) off[c + 1]; pivots[c] <= (\bigint) elems[k]));
+      @   requires (\forall int c; b <= c && c < nb; (\bigint) off[b + 1] <= (\bigint) off[c + 1]);
+      @   requires (\forall int c; 0 <= c && c < b; (\bigint) off[c + 1] <= (\bigint) off[b + 1]);
+      @   requires (\forall int c; b <= c && c < np; pivots[c] <= x);
+      @   requires (\forall int c; 0 <= c && c < np;
+      @       (\forall int k; 1 <= k && k <= (\bigint) off[c + 1]; pivots[c] <= (\bigint) elems[k - 1]));
+      @   requires (\forall int c; 0 <= c && c < np; (\bigint) off[c + 1] <= elems.length);
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int c; 0 <= c && c < np;
+      @       (\forall int k; 0 <= k && k < (c + 1 <= b ? (\bigint) off[c + 1] : (\bigint) off[c + 1] + 1);
+      @           pivots[c] <= (\bigint) \seq_concat(\seq_concat(\dl_seqSub(elems, 0, (\bigint) off[b + 1]), \seq_singleton(x)), \dl_seqSub(elems, (\bigint) off[b + 1], elems.length))[k]));
+      @*/
+    private /*@ helper @*/ void floorsIns(int b, int x) {
+    }
+
+    /** Verification lemma: {@code floors()} restated for the index one to the left. */
+    /*@ private normal_behavior
+      @   requires pivots != null && off.length == nb + 1 && nb == np + 1;
+      @   requires (\forall int c; 0 <= c && c < np;
+      @       (\forall int k; 0 <= k && k < (\bigint) off[c + 1]; pivots[c] <= (\bigint) elems[k]));
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int c; 0 <= c && c < np;
+      @       (\forall int k; 1 <= k && k <= (\bigint) off[c + 1]; pivots[c] <= (\bigint) elems[k - 1]));
+      @*/
+    private /*@ helper @*/ void floorsShift() {
+    }
+
+    /** Verification lemma: every bucket end lies inside {@code elems}. */
+    /*@ private normal_behavior
+      @   requires off.length == nb + 1 && nb == np + 1 && 0 <= np && nb <= Integer.MAX_VALUE && elems.length == size_;
+      @   requires (\forall int c; 0 <= c && c <= nb; 0 <= (\bigint) off[c] && (\bigint) off[c] <= size_);
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int c; 0 <= c && c < np; (\bigint) off[c + 1] <= elems.length);
+      @*/
+    private /*@ helper @*/ void offLen() {
+    }
+
+    /** Verification lemma: where the buckets around {@code b} sit in {@code elems}. */
+    /*@ private normal_behavior
+      @   requires offs() && 0 <= b && b < nb && nb <= lens.length && lens != null;
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int c; 0 <= c && c <= b; (\bigint) off[c] + lens[c] <= (\bigint) off[b + 1]);
+      @   ensures (\forall int c; b < c && c < nb; (\bigint) off[b + 1] <= (\bigint) off[c]);
+      @   ensures (\forall int c; 0 <= c && c < nb; (\bigint) off[c] + lens[c] <= size_);
+      @*/
+    private /*@ helper @*/ void offFacts(int b) {
+    }
+
+    /** Extends bucket {@code b} over the slot that already holds {@code x}; updates the ghost view. */
+    /*@ private normal_behavior
+      @   requires shape() && offs() && coupled() && ranged() && floors();
+      @   requires 0 <= b && b < nb && lens[b] < bucketCap[b]
+      @       && (b < np ==> pivots[b] <= x) && (0 < b ==> x <= pivots[b - 1]);
+      @   requires size_ < Integer.MAX_VALUE / 2 && nb <= Integer.MAX_VALUE;
+      @   requires bucketData[bucketStart[b] + lens[b]] == x
+      @       && (\bigint) len1 == (\bigint) lens[b] + 1 && (\bigint) sz1 == (\bigint) size_ + 1;
+      @   requires (\forall int i; 0 <= i && i < lens[b];
+      @       (\bigint) elems[(\bigint) off[b] + i] == bucketData[bucketStart[b] + i]
+      @       && elems[(\bigint) off[b] + i] == bucketData[bucketStart[b] + i]);
+      @   requires (\forall int i; 0 <= i && i < lens[b];
+      @       (b < np ==> pivots[b] <= (\bigint) elems[(\bigint) off[b] + i])
+      @       && (0 < b ==> (\bigint) elems[(\bigint) off[b] + i] <= pivots[b - 1]));
+      @   assignable size_, lens[b], elems, off;
+      @   ensures \invariant_for(this);
+      @   ensures elems == \seq_concat(\seq_concat(\dl_seqSub(\old(elems), 0, (\bigint) \old(off[b + 1])),
+      @               \seq_singleton(x)), \dl_seqSub(\old(elems), (\bigint) \old(off[b + 1]), \old(elems).length));
+      @*/
+    private /*@ helper @*/ void bump(int b, int x, int len1, int sz1) {
+        offFacts(b);
+        floorX(b, x);
+        offMono(b);
+        floorsShift();
+        offLen();
+        floorsIns(b, x);
+        //@ ghost \seq e0 = elems;
+        //@ ghost \seq f0 = off;
+        lens[b] = len1;
+        size_ = sz1;
+        //@ set elems = \seq_concat(\seq_concat(\dl_seqSub(e0, 0, (\bigint) f0[b + 1]), \seq_singleton(x)), \dl_seqSub(e0, (\bigint) f0[b + 1], e0.length));
+        //@ set off = (\seq_def int c; 0; nb + 1; c <= b ? (\bigint) f0[c] : (\bigint) f0[c] + 1);
     }
 
     /**
@@ -520,95 +916,256 @@ public class QuickHeap {
      * boundaries stay pairwise separated and all buckets keep their content.
      */
     /*@ private normal_behavior
-      @   requires 0 <= b && b < nb && 0 < bucketCap[b];
+      @   requires \invariant_for(this);
+      @   requires 0 <= b && b < nb && lens[b] == bucketCap[b];
+      @   requires bucketData.length <= Integer.MAX_VALUE / 2;
       @   assignable bucketData, bucketStart, bucketCap;
-      @   ensures bucketData != null && bucketStart != null && bucketCap != null
-      @       && bucketCap[b] == 2 * \old(bucketCap[b]);
-      @   ensures (\forall int b2; 0 <= b2 && b2 < nb && b2 != b;
-      @            bucketCap[b2] == \old(bucketCap[b2]));
-      @   ensures (\forall int b2; 0 <= b2 && b2 < nb; lens[b2] == \old(lens[b2]));
-      @   ensures (\forall int b2; 0 <= b2 && b2 < nb;
-      @            0 <= bucketStart[b2] && 0 <= bucketCap[b2]
-      @            && bucketStart[b2] + bucketCap[b2] <= bucketData.length);
-      @   ensures (\forall int b2; 0 <= b2 && b2 + 1 < nb;
-      @            bucketStart[b2] + bucketCap[b2] <= bucketStart[b2 + 1]);
-      @   ensures (\forall int b2; 0 <= b2 && b2 < nb;
-      @            (\forall int i; 0 <= i && i < lens[b2];
-      @              bucketData[bucketStart[b2] + i]
-      @                  == \old(bucketData[\old(bucketStart[b2]) + i])));
+      @   ensures \invariant_for(this) && lens[b] < bucketCap[b];
+      @   ensures 0 <= bucketStart[b] && bucketStart[b] + bucketCap[b] <= bucketData.length;
+      @   ensures \fresh(bucketData) && \fresh(bucketStart) && \fresh(bucketCap);
       @*/
-    private void growBucketArray(int b) {
-        int ncap = 2 * bucketCap[b];
+    private /*@ helper @*/ void growBucketArray(int b) {
+        invParts();
         int[] newCap = new int[bucketCap.length];
-        /*@ loop_invariant 0 <= bb1 && bb1 <= nb
-          @   && (\forall int t; 0 <= t && t < bb1;
-          @        newCap[t] == (t == b ? ncap : bucketCap[t]))
-          @   && (\forall int t; 0 <= t && t < bb1; 0 <= newCap[t]);
-          @ assignable newCap[*];
-          @ decreases nb - bb1;
-          @*/
-        for (int bb1 = 0; bb1 < nb; bb1++) {
-            newCap[bb1] = (bb1 == b) ? ncap : bucketCap[bb1];
-        }
-        int total = 0;
-        /*@ loop_invariant 0 <= bb2 && bb2 <= nb
-          @   && total == (\sum int t; 0 <= t && t < bb2; newCap[t])
-          @   && (\forall int t; 0 <= t && t < bb2; 0 <= newCap[t]);
-          @ assignable newCap[*];
-          @ decreases nb - bb2;
-          @*/
-        for (int bb2 = 0; bb2 < nb; bb2++) {
-            total += newCap[bb2];
-        }
-        int[] newData = new int[total];
         int[] newStart = new int[bucketStart.length];
-        int acc = 0;
-        /*@ loop_invariant 0 <= bb3 && bb3 <= nb
-          @   && acc == (\sum int t; 0 <= t && t < bb3; newCap[t])
-          @   && (\forall int t; 0 <= t && t < bb3;
-          @        newStart[t] == (\sum int r; 0 <= r && r < t; newCap[r]))
-          @   && (\forall int t; 0 <= t && t < bb3; 0 <= newStart[t] && 0 <= newCap[t]
-          @        && newStart[t] + newCap[t] <= acc);
-          @ assignable newStart[*];
-          @ decreases nb - bb3;
-          @*/
-        for (int bb3 = 0; bb3 < nb; bb3++) {
-            newStart[bb3] = acc;
-            acc += newCap[bb3];
-        }
-        /*@ loop_invariant 0 <= bb4 && bb4 <= nb
-          @   && total == (\sum int t; 0 <= t && t < nb; newCap[t])
-          @   && (\forall int t; 0 <= t && t < nb;
-          @        newStart[t] == (\sum int r; 0 <= r && r < t; newCap[r]))
-          @   && (\forall int t; 0 <= t && t < bb4;
-          @        (\forall int i; 0 <= i && i < lens[t];
-          @          newData[newStart[t] + i] == bucketData[bucketStart[t] + i]));
-          @ assignable newData[*];
-          @ decreases nb - bb4;
-          @*/
-        for (int bb4 = 0; bb4 < nb; bb4++) {
-            /*@ loop_invariant 0 <= i && i <= lens[bb4]
-              @   && (\forall int q; 0 <= q && q < i;
-              @        newData[newStart[bb4] + q] == bucketData[bucketStart[bb4] + q])
-              @   && (\forall int t; 0 <= t && t < bb4;
-              @        (\forall int q; 0 <= q && q < lens[t];
-              @          newData[newStart[t] + q] == bucketData[bucketStart[t] + q]));
-              @ assignable newData[*];
-              @ decreases lens[bb4] - i;
-              @*/
-            for (int i = 0; i < lens[bb4]; i++) {
-                newData[newStart[bb4] + i] = bucketData[bucketStart[bb4] + i];
-            }
-        }
+        layoutPre();
+        int[] newData = buildLayout(b, newCap, newStart);
+        copyAllPre(newData, newStart, newCap);
+        copyAll(newData, newStart);
+        recouple(newData, newStart);
+        installPre();
+        install(newData, newStart, newCap);
+    }
+
+    /** Verification lemma: the class invariant as its five predicates. */
+    /*@ private normal_behavior
+      @   requires \invariant_for(this);
+      @   assignable \strictly_nothing;
+      @   ensures shape() && offs() && coupled() && ranged() && floors();
+      @*/
+    private /*@ helper @*/ void invParts() {
+    }
+
+    /** Verification lemma: the facts about the current arena that {@link #layout} needs. */
+    /*@ private normal_behavior
+      @   requires shape();
+      @   assignable \strictly_nothing;
+      @   ensures bucketData != null && bucketStart != null && bucketCap != null && lens != null;
+      @   ensures nb <= bucketCap.length && nb <= bucketStart.length && nb <= lens.length;
+      @   ensures (\forall int c; 0 <= c && c < nb;
+      @       0 <= bucketStart[c] && 0 < bucketCap[c] && bucketStart[c] + bucketCap[c] <= bucketData.length);
+      @   ensures (\forall int c; 0 <= c && c + 1 < nb; bucketStart[c] + bucketCap[c] <= bucketStart[c + 1]);
+      @   ensures (\forall int c; 0 <= c && c < nb; 0 <= lens[c] && lens[c] <= bucketCap[c]);
+      @*/
+    private /*@ helper @*/ void layoutPre() {
+    }
+
+    /** Verification lemma: the facts about both arenas that {@link #copyAll} needs. */
+    /*@ private normal_behavior
+      @   requires shape() && layoutOk(newData, newStart, newCap);
+      @   assignable \strictly_nothing;
+      @   ensures bucketData != null && bucketStart != null && lens != null;
+      @   ensures newData != null && newStart != null;
+      @   ensures 0 <= nb && nb <= bucketStart.length && nb <= lens.length && nb <= newStart.length;
+      @   ensures (\forall int c; 0 <= c && c < nb;
+      @       0 <= newStart[c] && 0 <= lens[c] && newStart[c] + lens[c] <= newData.length
+      @       && 0 <= bucketStart[c] && bucketStart[c] + lens[c] <= bucketData.length);
+      @   ensures (\forall int c, d; 0 <= c && c < d && d < nb; newStart[c] + lens[c] <= newStart[d]);
+      @*/
+    private /*@ helper @*/ void copyAllPre(int[] newData, int[] newStart, int[] newCap) {
+    }
+
+    /** Verification lemma: the parts of {@link #shape()} that {@link #install} keeps. */
+    /*@ private normal_behavior
+      @   requires shape();
+      @   assignable \strictly_nothing;
+      @   ensures lens != null && pivots != null && lens != pivots;
+      @   ensures nb <= Integer.MAX_VALUE && size_ <= Integer.MAX_VALUE / 2;
+      @   ensures 0 <= np && nb == np + 1 && pivots.length >= np
+      @       && bucketStart.length == lens.length && bucketCap.length == lens.length;
+      @   ensures (\forall int i, j; 0 <= i && i <= j && j < np; pivots[i] >= pivots[j]);
+      @   ensures (\forall int c; 0 <= c && c + 1 < nb; 1 <= lens[c]);
+      @   ensures (0 < size_ ==> 1 <= lens[nb - 1]);
+      @   ensures (size_ == 0 <==> (nb == 1 && lens[0] == 0));
+      @*/
+    private /*@ helper @*/ void installPre() {
+    }
+
+    /** Installs a rebuilt arena; {@code offs()}, {@code ranged()} and {@code floors()} do not read the replaced arrays. */
+    /*@ private normal_behavior
+      @   requires offs() && ranged() && floors();
+      @   requires nb <= Integer.MAX_VALUE && size_ <= Integer.MAX_VALUE / 2;
+      @   requires newData != null && newStart != null && newCap != null && lens != null && pivots != null
+      @       && newData != newStart && newData != newCap && newData != lens && newData != pivots
+      @       && newStart != newCap && newStart != lens && newStart != pivots
+      @       && newCap != lens && newCap != pivots && lens != pivots;
+      @   requires 0 <= np && nb == np + 1
+      @       && newStart.length == newCap.length && newCap.length == lens.length
+      @       && newStart.length >= nb && pivots.length >= np;
+      @   requires layoutOk(newData, newStart, newCap) && coupledTo(newData, newStart);
+      @   requires (\forall int i, j; 0 <= i && i <= j && j < np; pivots[i] >= pivots[j]);
+      @   requires (\forall int c; 0 <= c && c + 1 < nb; 1 <= lens[c]);
+      @   requires (0 < size_ ==> 1 <= lens[nb - 1]);
+      @   requires (size_ == 0 <==> (nb == 1 && lens[0] == 0));
+      @   assignable bucketData, bucketStart, bucketCap;
+      @   ensures bucketData == newData && bucketStart == newStart && bucketCap == newCap;
+      @   ensures shape() && offs() && coupled() && ranged() && floors();
+      @   ensures \invariant_for(this);
+      @*/
+    private /*@ helper @*/ void install(int[] newData, int[] newStart, int[] newCap) {
         bucketData = newData;
         bucketStart = newStart;
         bucketCap = newCap;
+    }
+
+    /**
+     * Fills {@code newCap} (bucket {@code b} gets {@code ncap}, the others keep their capacity)
+     * and {@code newStart} (prefix sums of {@code newCap}); returns a fresh arena of the total capacity.
+     */
+    /*@ private normal_behavior
+      @   requires bucketData != null && bucketStart != null && bucketCap != null
+      @       && newCap != null && newStart != null && newCap != newStart
+      @       && newCap != bucketCap && newCap != bucketStart && newStart != bucketCap && newStart != bucketStart;
+      @   requires 0 <= b && b < nb && nb <= bucketCap.length && nb <= bucketStart.length
+      @       && nb <= newCap.length && nb <= newStart.length;
+      @   requires (\forall int c; 0 <= c && c < nb;
+      @       0 <= bucketStart[c] && 0 < bucketCap[c] && bucketStart[c] + bucketCap[c] <= bucketData.length);
+      @   requires (\forall int c; 0 <= c && c + 1 < nb; bucketStart[c] + bucketCap[c] <= bucketStart[c + 1]);
+      @   requires bucketData.length <= Integer.MAX_VALUE / 2 && ncap == bucketCap[b] + bucketCap[b];
+      @   assignable newCap[*], newStart[*];
+      @   ensures \fresh(\result) && \result != null && \result != newCap && \result != newStart;
+      @   ensures layoutRaw(b, ncap, \result, newStart, newCap);
+      @*/
+    private /*@ helper @*/ int[] layout(int b, int ncap, int[] newCap, int[] newStart) {
+        int acc = 0;
+        /*@ loop_invariant 0 <= bb && bb <= nb && 0 <= acc
+          @   && (\forall int t; 0 <= t && t < bb; newCap[t] == (t == b ? ncap : bucketCap[t]))
+          @   && (\forall int t; 0 <= t && t < bb; 0 <= newStart[t] && newStart[t] + newCap[t] <= acc)
+          @   && (\forall int c, d; 0 <= c && c < d && d < bb; newStart[c] + newCap[c] <= newStart[d])
+          @   && (bb == 0 ? acc == 0
+          @        : acc <= bucketStart[bb - 1] + bucketCap[bb - 1] + (b < bb ? bucketCap[b] : 0));
+          @ assignable newCap[*], newStart[*];
+          @ decreases nb - bb;
+          @*/
+        for (int bb = 0; bb < nb; bb++) {
+            int c = (bb == b) ? ncap : bucketCap[bb];
+            newCap[bb] = c;
+            newStart[bb] = acc;
+            acc += c;
+        }
+        return new int[acc];
+    }
+
+    /** Lays out the rebuilt arena: bucket {@code b} gets twice its capacity. */
+    /*@ private normal_behavior
+      @   requires \invariant_for(this) && shape();
+      @   requires newCap != lens && newStart != lens && newCap != pivots && newStart != pivots;
+      @   requires bucketData != null && bucketStart != null && bucketCap != null
+      @       && newCap != null && newStart != null && newCap != newStart
+      @       && newCap != bucketCap && newCap != bucketStart && newStart != bucketCap && newStart != bucketStart;
+      @   requires 0 <= b && b < nb && nb <= bucketCap.length && nb <= bucketStart.length
+      @       && nb <= newCap.length && nb <= newStart.length;
+      @   requires (\forall int c; 0 <= c && c < nb;
+      @       0 <= bucketStart[c] && 0 < bucketCap[c] && bucketStart[c] + bucketCap[c] <= bucketData.length);
+      @   requires (\forall int c; 0 <= c && c + 1 < nb; bucketStart[c] + bucketCap[c] <= bucketStart[c + 1]);
+      @   requires bucketData.length <= Integer.MAX_VALUE / 2;
+      @   assignable newCap[*], newStart[*];
+      @   ensures \fresh(\result) && \result != null && \result != newCap && \result != newStart;
+      @   ensures layoutOk(\result, newStart, newCap) && bucketCap[b] < newCap[b];
+      @*/
+    private /*@ helper @*/ int[] buildLayout(int b, int[] newCap, int[] newStart) {
+        int ncap = twice(bucketCap[b]);
+        int[] newData = layout(b, ncap, newCap, newStart);
+        layoutLemma(b, ncap, newData, newStart, newCap);
+        return newData;
+    }
+
+    /** Returns {@code 2 * x}. */
+    /*@ private normal_behavior
+      @   requires 0 <= x && x <= Integer.MAX_VALUE / 2;
+      @   assignable \strictly_nothing;
+      @   ensures \result == x + x;
+      @*/
+    private static /*@ helper @*/ int twice(int x) {
+        return 2 * x;
+    }
+
+    /** Verification lemma: the arrays built by {@link #layout} satisfy {@link #layoutOk}. */
+    /*@ private normal_behavior
+      @   requires shape() && 0 <= b && b < nb;
+      @   requires d != null && s != null && c != null && s.length >= nb && c.length >= nb;
+      @   requires layoutRaw(b, ncap, d, s, c);
+      @   assignable \strictly_nothing;
+      @   ensures layoutOk(d, s, c) && bucketCap[b] < c[b];
+      @*/
+    private /*@ helper @*/ void layoutLemma(int b, int ncap, int[] d, int[] s, int[] c) {
+    }
+
+    /** Copies every bucket's live elements to the same position within its new region. */
+    /*@ private normal_behavior
+      @   requires bucketData != null && bucketStart != null && lens != null
+      @       && newData != bucketData && newData != bucketStart && newData != lens && newData != newStart;
+      @   requires newData != null && newStart != null;
+      @   requires 0 <= nb && nb <= bucketStart.length && nb <= lens.length && nb <= newStart.length;
+      @   requires (\forall int c; 0 <= c && c < nb;
+      @       0 <= newStart[c] && 0 <= lens[c] && newStart[c] + lens[c] <= newData.length
+      @       && 0 <= bucketStart[c] && bucketStart[c] + lens[c] <= bucketData.length);
+      @   requires (\forall int c, d; 0 <= c && c < d && d < nb; newStart[c] + lens[c] <= newStart[d]);
+      @   assignable newData[*];
+      @   ensures copied(newData, newStart);
+      @*/
+    private /*@ helper @*/ void copyAll(int[] newData, int[] newStart) {
+        /*@ loop_invariant 0 <= t && t <= nb
+          @   && (\forall int u; 0 <= u && u < t; (\forall int i; 0 <= i && i < lens[u];
+          @        newData[newStart[u] + i] == bucketData[bucketStart[u] + i]));
+          @ assignable newData[*];
+          @ decreases nb - t;
+          @*/
+        for (int t = 0; t < nb; t++) {
+            copyBucket(newData, newStart, t);
+        }
+    }
+
+    /** Copies bucket {@code t}'s live elements to {@code newData[newStart[t] ..]}. */
+    /*@ private normal_behavior
+      @   requires bucketData != null && bucketStart != null && lens != null
+      @       && newData != null && newStart != null
+      @       && newData != bucketData && newData != bucketStart && newData != lens && newData != newStart;
+      @   requires 0 <= t && t < bucketStart.length && t < lens.length && t < newStart.length;
+      @   requires 0 <= newStart[t] && 0 <= lens[t] && newStart[t] + lens[t] <= newData.length
+      @       && 0 <= bucketStart[t] && bucketStart[t] + lens[t] <= bucketData.length;
+      @   assignable newData[newStart[t] .. newStart[t] + lens[t] - 1];
+      @   ensures (\forall int i; 0 <= i && i < lens[t];
+      @       newData[newStart[t] + i] == bucketData[bucketStart[t] + i]);
+      @*/
+    private /*@ helper @*/ void copyBucket(int[] newData, int[] newStart, int t) {
+        /*@ loop_invariant 0 <= i && i <= lens[t]
+          @   && (\forall int q; 0 <= q && q < i;
+          @        newData[newStart[t] + q] == bucketData[bucketStart[t] + q]);
+          @ assignable newData[newStart[t] .. newStart[t] + lens[t] - 1];
+          @ decreases lens[t] - i;
+          @*/
+        for (int i = 0; i < lens[t]; i++) {
+            newData[newStart[t] + i] = bucketData[bucketStart[t] + i];
+        }
+    }
+
+    /** Verification lemma: after {@link #copyAll}, {@code newData}/{@code newStart} hold the same multiset view as the arena. */
+    /*@ private normal_behavior
+      @   requires coupled() && copied(newData, newStart);
+      @   requires bucketData != null && bucketStart != null && lens != null && newData != null && newStart != null;
+      @   assignable \strictly_nothing;
+      @   ensures coupledTo(newData, newStart);
+      @*/
+    private /*@ helper @*/ void recouple(int[] newData, int[] newStart) {
     }
 
     /** Doubles the outer bucket bookkeeping arrays, preserving live entries. */
     /*@ private normal_behavior
       @   requires bucketStart != null && bucketCap != null && lens != null;
       @   requires bucketStart.length <= Integer.MAX_VALUE / 2;
+      @   requires bucketStart.length == bucketCap.length && bucketCap.length == lens.length;
+      @   requires 0 <= nb && nb <= bucketStart.length;
       @   assignable bucketStart, bucketCap, lens;
       @   ensures bucketStart.length == 2 * \old(bucketStart.length)
       @       && bucketCap.length == 2 * \old(bucketCap.length)
@@ -619,7 +1176,7 @@ public class QuickHeap {
       @            && bucketCap[i] == \old(bucketCap[i])
       @            && lens[i] == \old(lens[i]));
       @*/
-    private void growBucketCapacity() {
+    private /*@ helper @*/ void growBucketCapacity() {
         int n = 2 * bucketStart.length;
         int[] ns = new int[n];
         int[] nc = new int[n];
@@ -643,13 +1200,13 @@ public class QuickHeap {
 
     /** Doubles the pivot array, preserving the live pivots. */
     /*@ private normal_behavior
-      @   requires pivots.length <= Integer.MAX_VALUE / 2;
+      @   requires pivots != null && pivots.length <= Integer.MAX_VALUE / 2 && 0 <= np && np <= pivots.length;
       @   assignable pivots;
       @   ensures pivots.length == 2 * \old(pivots.length);
       @   ensures nb == \old(nb) && np == \old(np) && size_ == \old(size_);
       @   ensures (\forall int i; 0 <= i && i < np; pivots[i] == \old(pivots[i]));
       @*/
-    private void growPivotCapacity() {
+    private /*@ helper @*/ void growPivotCapacity() {
         int n = 2 * pivots.length;
         int[] npivots = new int[n];
         /*@ loop_invariant 0 <= i && i <= pivots.length && npivots.length == n
@@ -680,6 +1237,16 @@ public class QuickHeap {
         return Math.floorMod(r, len);
     }
 
+    /** Verification lemma: appending {@code x} to either part keeps a two-part permutation. */
+    /*@ private normal_behavior
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int x; (\forall \seq B; (\forall \seq M; (\forall \seq O; \dl_seqPerm(\seq_concat(B, M), O)
+      @       ==> \dl_seqPerm(\seq_concat(B, \seq_concat(M, \seq_singleton(x))), \seq_concat(O, \seq_singleton(x)))
+      @        && \dl_seqPerm(\seq_concat(\seq_concat(B, \seq_singleton(x)), M), \seq_concat(O, \seq_singleton(x)))))));
+      @*/
+    private static /*@ helper @*/ void permAppend() {
+    }
+
     /**
      * Partitions {@code b[0..len)} around pivot {@code b[pidx]} (snapshotted first).
      * Elements that are {@code < p}, or equal to {@code p} stored after index {@code pidx},
@@ -691,56 +1258,62 @@ public class QuickHeap {
      */
     //@ helper
     /*@ private normal_behavior
-      @   requires 1 < len && len <= b.length && len <= moved.length
+      @   requires b != null && moved != null && b != moved
+      @       && 1 < len && len <= b.length && len <= moved.length
       @       && 0 <= pidx && pidx < len;
-      @   assignable b[*], moved[*];
+      @   assignable b[*], moved[*], pKept, pMoved, pIn;
       @   ensures 1 <= \result && \result <= len;
       @   ensures (\forall int j; 0 <= j && j < \result; b[j] >= \old(b[pidx]));
       @   ensures (\forall int j; 0 <= j && j < len - \result; moved[j] <= \old(b[pidx]));
-      @   ensures (\forall int v;
-      @       (\sum int j; 0 <= j && j < \result; (b[j] == v ? 1 : 0))
-      @     + (\sum int j; 0 <= j && j < len - \result; (moved[j] == v ? 1 : 0))
-      @     == (\sum int j; 0 <= j && j < len; (\old(b[j]) == v ? 1 : 0)));
-      @   ensures (\exists int j; 0 <= j && j < len; \old(b[j]) < \old(b[pidx]))
-      @       ==> \result < len;
+      @   ensures \result == len ==> (\forall int j; 0 <= j && j < len; b[j] == \old(b[j]));
+      @   ensures pKept.length == \result && pMoved.length == len - \result && pIn.length == len
+      @       && (\forall int t; 0 <= t && t < \result; pKept[t] == b[t])
+      @       && (\forall int t; 0 <= t && t < len - \result; pMoved[t] == moved[t])
+      @       && (\forall int t; 0 <= t && t < len; pIn[t] == \old(b[t]))
+      @       && \dl_seqPerm(\seq_concat(pKept, pMoved), pIn);
       @*/
-    private int partition(int[] b, int len, int pidx, int[] moved) {
-        // Snapshot of the pre-partition input; the scan loop reasons against it (KeY's
-        // \old is not usable inside loop invariants, and b is mutated in place).
-        int[] orig = new int[len];
-        /*@ loop_invariant
-          @   0 <= c && c <= len && orig.length == len
-          @   && (\forall int t; 0 <= t && t < c; orig[t] == b[t]);
-          @ assignable orig[*];
-          @ decreases len - c;
-          @*/
-        for (int c = 0; c < len; c++) {
-            orig[c] = b[c];
-        }
+    private static /*@ helper @*/ int partition(int[] b, int len, int pidx, int[] moved) {
+        // Snapshot of the pre-partition input (verification only): the scan reasons against it.
+        //@ ghost \seq O0 = \seq_empty;
+        //@ set O0 = (\seq_def int t; 0; len; b[t]);
         int p = b[pidx];
         int k = 0;
         int m = 0;
+        //@ ghost \seq B = \seq_empty;
+        //@ ghost \seq M = \seq_empty;
+        //@ ghost \seq O = \seq_empty;
         /*@ loop_invariant
           @   0 <= j && j <= len && 0 <= k && k <= j && 0 <= m && m <= j && k + m == j
-          @   && p == orig[pidx]
+          @   && O0.length == len && O0[pidx] == p
           @   && (\forall int t; 0 <= t && t < k; b[t] >= p)
           @   && (\forall int t; 0 <= t && t < m; moved[t] <= p)
-          @   && (\forall int t; j <= t && t < len; b[t] == orig[t])
-          @   && (\forall int t; 0 <= t && t < j && orig[t] < p; 1 <= m)
-          @   && (\forall int v;
-          @        (\sum int t; 0 <= t && t < k; (b[t] == v ? 1 : 0))
-          @      + (\sum int t; 0 <= t && t < m; (moved[t] == v ? 1 : 0))
-          @      == (\sum int t; 0 <= t && t < j; (orig[t] == v ? 1 : 0)));
+          @   && (\forall int t; j <= t && t < len; O0[t] == b[t])
+          @   && (pidx < j ==> 1 <= k)
+          @   && (m == 0 ==> (\forall int t; 0 <= t && t < j; b[t] == O0[t]))
+          @   && B.length == k && M.length == m && O.length == j
+          @   && (\forall int t; 0 <= t && t < k; B[t] == b[t])
+          @   && (\forall int t; 0 <= t && t < m; M[t] == moved[t])
+          @   && (\forall int t; 0 <= t && t < j; O[t] == O0[t])
+          @   && \dl_seqPerm(\seq_concat(B, M), O);
           @ assignable b[*], moved[*];
           @ decreases len - j;
           @*/
         for (int j = 0; j < len; j++) {
+            permAppend();
+            //@ set O = \seq_concat(O, \seq_singleton(b[j]));
             if (b[j] < p || (j > pidx && b[j] <= p)) {
+                //@ set M = \seq_concat(M, \seq_singleton(b[j]));
                 moved[m++] = b[j];
             } else {
+                //@ set B = \seq_concat(B, \seq_singleton(b[j]));
                 b[k++] = b[j];
             }
         }
+        //@ assert O == O0;
+        //@ set pKept = B;
+        //@ set pMoved = M;
+        //@ set pIn = O;
         return k;
     }
+
 }
