@@ -250,6 +250,16 @@ What this means:
 * **`pop` closes only relative to `drainBottom`'s contract.** `drainBottom` and the helpers under
   it (`takeLast`, `removePivot`, `splitBottom`, `bottomBound`, `coupledBottom`) are open, so the
   functional contract of `pop` is not verified end to end.
+* **Work in progress on the `pop` chain (2026-12-18, not yet in `src`):** the open helpers are
+  being decomposed the same way as `bump` and `growBucketArray`:
+  * small state-change steps (`dropBottom`/`dropOff` for `takeLast`, `removeAt` for
+    `removePivot`, `installB`/`installP` for `splitBottom`);
+  * lemmas that state the new state's invariant parts in terms of the old state, plus lemmas
+    that fold the written-out definitions back into the predicates.
+
+  On a working copy, `bottomBound` closes (`CLASS_AXIOM_DELAYED`, about 380 s), and so does its
+  replacement for `coupledBottom`, `geBottom` (about 2 s). These changes land in `src` and
+  `contracts.list` only once the whole chain closes in the gate.
 * **Techniques that made the other rows close:**
   * per-row strategy settings, especially `NON_LIN_ARITH_NONE` (some rows close only with it,
     others only without it);
