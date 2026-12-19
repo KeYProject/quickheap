@@ -6,7 +6,7 @@ This repository holds two QuickHeap priority queues over primitive `int` keys, a
 | Class | Layout | Verification |
 |-------|--------|--------------|
 | [`ClassicQuickHeap`](src/main/java/edu/kit/quickheap/ClassicQuickHeap.java) | original Navarro &amp; Paredes layout (*Algorithmica* 57:585–620, 2010): one array, a stack of pivot positions, in-place swaps | **fully verified: 24 of 24 contracts closed**, including the functional contracts of `push` and `pop` |
-| [`QuickHeap`](src/main/java/edu/kit/quickheap/QuickHeap.java) | *scalar SimdQuickHeap* layout (Breitling / Groot Koerkamp / Williams, ESA 2026, arXiv:2604.25681): flat bucket arena | partial: 68 of 74 gate rows closed; **`push` is verified** (full functional contract, every step closed); `pop`'s internal chain is open |
+| [`QuickHeap`](src/main/java/edu/kit/quickheap/QuickHeap.java) | *scalar SimdQuickHeap* layout (Breitling / Groot Koerkamp / Williams, ESA 2026, arXiv:2604.25681): flat bucket arena | partial: 99 of 101 gate rows closed; **`push` is verified** (full functional contract, every step closed); in `pop`, only `splitBottom` and `drainBottom` are open |
 
 **`ClassicQuickHeap` is the verified implementation.** Its abstract state is a ghost sequence
 `elems` of the stored keys:
@@ -107,8 +107,8 @@ depend on machine load. For that case, a row that ends open or timed out is retr
 `KEY_RETRIES` more times (default 2). Only a run that closes the proof counts, so retrying never
 weakens what is proved; the report marks rows that needed a retry.
 
-The full matrix exits non-zero because some `QuickHeap` rows are still open (92 of 98 rows
-closed in the last complete run: all 24 `classic-*` rows plus 68 of 74 `QuickHeap` rows). Only its `KEY_RESULT` lines and exit status are authoritative;
+The full matrix exits non-zero because some `QuickHeap` rows are still open (123 of 125 rows
+closed in the last runs: all 24 `classic-*` rows plus 99 of 101 `QuickHeap` rows). Only its `KEY_RESULT` lines and exit status are authoritative;
 timings and residual goal counts quoted in prose are samples and vary by machine, engine build,
 step budget, and timeout.
 
@@ -185,8 +185,8 @@ evidence; its `QuickHeap` details predate the 2026-12-18 re-specification. Every
 proved fresh through KeY's `Proof.closed()` gate with the in-repo `key-cli` (KeY 3.1.0-dev;
 `KEY_MAX_STEPS=150000`), with `intRules:javaSemantics`. Rows are proven by canonical contract
 name, as listed in [`verify/contracts.list`](verify/contracts.list). **The last complete gate run
-(deterministic search, `KEY_GUARD_S=1200`, `KEY_XMX=6g`) closed 92 of 98 rows: all 24
-`ClassicQuickHeap` rows and 68 of 74 `QuickHeap` rows.**
+(deterministic search, `KEY_GUARD_S=1200`, `KEY_XMX=6g`) closed 123 of 125 rows: all 24
+`ClassicQuickHeap` rows and 99 of 101 `QuickHeap` rows.**
 
 #### `ClassicQuickHeap`: 24 / 24 closed
 
@@ -213,11 +213,11 @@ What the `ClassicQuickHeap` proofs do **not** cover:
   `Math.floorMod`. Details are in
   [`docs/classic-quickheap-verification.md`](docs/classic-quickheap-verification.md) §7.
 
-#### `QuickHeap` (SimdQuickHeap layout): 68 / 74 closed
+#### `QuickHeap` (SimdQuickHeap layout): 99 / 101 closed
 
 `QuickHeap` was re-specified on 2026-12-18 along the lines of `ClassicQuickHeap`. The numbers
-are from the last complete gate run (2026-12-18, deterministic search, `KEY_GUARD_S=1200`,
-`KEY_XMX=6g`).
+are from the last gate run over all `QuickHeap` rows (2026-12-19, deterministic search,
+`KEY_GUARD_S=1200`, `KEY_XMX=6g`; every closed row closed on its first attempt).
 
 * **Ghost view.** A ghost sequence `elems` lists the keys bucket by bucket, and a ghost sequence
   `off` gives each bucket's start in `elems`. The invariant is five model predicates:
@@ -241,25 +241,35 @@ are from the last complete gate run (2026-12-18, deterministic search, `KEY_GUAR
 | `push` and every step under it: `appendToBucket`, `slotFree`, `storeAt`, `bucketFacts`, `appendStep`, `bump`, the permutation and offset lemmas | ✅ closed (`bump` takes about 15 minutes) |
 | `growBucketArray` and its 13 helper steps and lemmas (layout, copy, install) | ✅ closed |
 | `pop()` (both cases), `partition`, `copyBottom`, `shiftDown`, `bottomMin` and the pop-side lemmas | ✅ closed |
+| `takeLast` and its steps (`dropBottom`, `dropOff`, `bottomKey`, `takeAll`, `lastFacts`, `takeFacts`, `dec`) | ✅ closed |
+| `removePivot` and its steps (`removeFacts`, `removeTail`, `removeAt`, `bottomShift`, `bottomShiftK`, `extendK`, `inc`) and the permutation lemmas (`removeAtPerm`, `selfSplitPerm`, `midPermAt`, `pwPerm`, `extMid`, `permMid`) | ✅ closed (`removeAt` takes about 5 minutes) |
+| `bottomBound`, `geBottom`, `sliceAt`, `belowBottom`, `sepBottom`, `removeMin` | ✅ closed |
 | model predicates (definitions and dependency clauses), `accessible \inv` | ✅ closed |
-| `takeLast`, `removePivot`, `splitBottom`, `drainBottom`, `bottomBound`, `coupledBottom` | ❌ open |
+| `splitBottom`, `drainBottom` | ❌ open |
 
 What this means:
 
 * **`push` is verified end to end**: its functional contract and every step under it close.
-* **`pop` closes only relative to `drainBottom`'s contract.** `drainBottom` and the helpers under
-  it (`takeLast`, `removePivot`, `splitBottom`, `bottomBound`, `coupledBottom`) are open, so the
-  functional contract of `pop` is not verified end to end.
-* **Work in progress on the `pop` chain (2026-12-18, not yet in `src`):** the open helpers are
-  being decomposed the same way as `bump` and `growBucketArray`:
-  * small state-change steps (`dropBottom`/`dropOff` for `takeLast`, `removeAt` for
-    `removePivot`, `installB`/`installP` for `splitBottom`);
-  * lemmas that state the new state's invariant parts in terms of the old state, plus lemmas
-    that fold the written-out definitions back into the predicates.
-
-  On a working copy, `bottomBound` closes (`CLASS_AXIOM_DELAYED`, about 380 s), and so does its
-  replacement for `coupledBottom`, `geBottom` (about 2 s). These changes land in `src` and
-  `contracts.list` only once the whole chain closes in the gate.
+* **`pop` is verified except for two steps.** Its contract, both ways the bottom bucket can yield
+  the minimum (`takeLast`: the bucket holds one key; `removePivot`: the partition moved nothing)
+  and everything under them close. Open are `splitBottom`, the step that turns a partitioned
+  bottom bucket into two buckets, and `drainBottom`, the loop that calls it. Until they close,
+  the functional contract of `pop` is not verified end to end.
+* **Work in progress on `splitBottom`/`drainBottom` (not yet in `src`):** they are being split
+  the same way as `bump`: a part that makes room and collects facts in the old state, a small
+  state-change step, and lemmas that state each invariant part after the split in terms of the
+  old state. About 40 of these new steps and lemmas close on a working copy.
+* **Lessons from the `pop` chain:**
+  * KeY's quantifier heuristics do not instantiate a quantifier whose bound variable sits inside
+    a sum in the trigger (`elems[off[b] + i]`), because normalisation reorders the ground term.
+    Restating the fact indexed by the whole array position (`bucketData[k]`) fixes it.
+  * An equation with the same term on both sides (`elems == sub(elems, …) ++ …`) must never
+    become an assumption: KeY rewrites with it forever. `removeAtPerm` therefore chains two
+    permutation facts by transitivity instead.
+  * Writing `nb - 1` or `t + 1` in code makes KeY split on integer overflow. Small helpers
+    `dec`/`inc` with exact contracts avoid that.
+  * Ghost locals of type `\bigint` crash this KeY build (`ClassCastException`); ghost `\seq`
+    locals work.
 * **Techniques that made the other rows close:**
   * per-row strategy settings, especially `NON_LIN_ARITH_NONE` (some rows close only with it,
     others only without it);

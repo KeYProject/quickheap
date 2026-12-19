@@ -350,21 +350,263 @@ public class QuickHeap {
       @       && (\forall int i; 0 <= i && i < elems.length; \result <= (\bigint) elems[i]);
       @*/
     private /*@ helper @*/ int removePivot(int base, int len, int pidx, int p) {
+        removeFacts(pidx, p);
+        int len1 = dec(len);
+        int sz1 = dec(size_);
+        int bot = dec(nb);
+        removeTail(base, len, pidx, len1, sz1, bot, p);
+        return p;
+    }
+
+    /**
+     * Verification lemma: the key {@code p} at position {@code pidx} of the bottom bucket is a
+     * minimum of all keys; removing it from {@link #elems} leaves a permutation partner.
+     */
+    /*@ private normal_behavior
+      @   requires shape() && offs() && coupled() && ranged() && floors();
+      @   requires 1 < lens[nb - 1] && 0 <= pidx && pidx < lens[nb - 1]
+      @       && p == bucketData[bucketStart[nb - 1] + pidx]
+      @       && (\forall int t; 0 <= t && t < lens[nb - 1]; p <= bucketData[bucketStart[nb - 1] + t]);
+      @   assignable \strictly_nothing;
+      @   ensures \dl_seqPerm(elems, \seq_concat(\seq_singleton(p),
+      @       \seq_concat(\dl_seqSub(elems, 0, (\bigint) off[nb - 1] + pidx),
+      @                   \dl_seqSub(elems, (\bigint) off[nb - 1] + pidx + 1, elems.length))));
+      @   ensures (\forall int i; 0 <= i && i < elems.length - 1;
+      @       p <= (\bigint) \seq_concat(\dl_seqSub(elems, 0, (\bigint) off[nb - 1] + pidx),
+      @                   \dl_seqSub(elems, (\bigint) off[nb - 1] + pidx + 1, elems.length))[i]);
+      @*/
+    private /*@ helper @*/ void removeFacts(int pidx, int p) {
         coupledAt(nb - 1, pidx);
-        if (np > 0) {
-            rangedAt(nb - 1, pidx);
-        }
+        offAt(nb - 1);
+        rangedAt(nb - 1, pidx);
         bottomBound(p);
+        removeAtPerm(pidx, p);
+        removeMin(pidx, p);
+    }
+
+    /** Verification lemma: removing the key {@code x} at position {@code off[nb - 1] + pidx} permutes. */
+    /*@ private normal_behavior
+      @   requires 1 <= nb && nb <= off.length && 0 <= pidx && 0 <= (\bigint) off[nb - 1]
+      @       && (\bigint) off[nb - 1] + pidx < elems.length && elems.length <= Integer.MAX_VALUE
+      @       && elems[(\bigint) off[nb - 1] + pidx] == x;
+      @   assignable \strictly_nothing;
+      @   ensures \dl_seqPerm(elems, \seq_concat(\seq_singleton(x),
+      @       \seq_concat(\dl_seqSub(elems, 0, (\bigint) off[nb - 1] + pidx),
+      @                   \dl_seqSub(elems, (\bigint) off[nb - 1] + pidx + 1, elems.length))));
+      @*/
+    private /*@ helper @*/ void removeAtPerm(int pidx, int x) {
+        selfSplitPerm(pidx, x);
+        midPermAt(pidx, x);
+    }
+
+    /** Verification lemma: {@link #elems} permutes its split around position {@code off[nb - 1] + pidx}. */
+    /*@ private normal_behavior
+      @   requires 1 <= nb && nb <= off.length && 0 <= pidx && 0 <= (\bigint) off[nb - 1]
+      @       && (\bigint) off[nb - 1] + pidx < elems.length && elems.length <= Integer.MAX_VALUE
+      @       && elems[(\bigint) off[nb - 1] + pidx] == x;
+      @   assignable \strictly_nothing;
+      @   ensures \dl_seqPerm(elems, \seq_concat(\dl_seqSub(elems, 0, (\bigint) off[nb - 1] + pidx),
+      @       \seq_concat(\seq_singleton(x), \dl_seqSub(elems, (\bigint) off[nb - 1] + pidx + 1, elems.length))));
+      @*/
+    private /*@ helper @*/ void selfSplitPerm(int pidx, int x) {
+        pwPerm();
+    }
+
+    /** Verification lemma: a sequence permutes any {@code A}, {@code x}, {@code B} it agrees with pointwise. */
+    /*@ private normal_behavior
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int x; (\forall \seq S; (\forall \seq A; (\forall \seq B;
+      @       A.length + B.length + 1 == S.length && S.length <= Integer.MAX_VALUE
+      @       && (\forall int i; 0 <= i && i < S.length;
+      @              i < A.length ? A[i] == S[i] : (i == A.length ? S[i] == x : B[i - A.length - 1] == S[i]))
+      @       ==> \dl_seqPerm(S, \seq_concat(A, \seq_concat(\seq_singleton(x), B)))))));
+      @*/
+    private static /*@ helper @*/ void pwPerm() {
+        extMid();
+    }
+
+    /** Verification lemma: moving the middle key {@code x} of the split to the front permutes it. */
+    /*@ private normal_behavior
+      @   requires 1 <= nb && nb <= off.length && 0 <= pidx && 0 <= (\bigint) off[nb - 1]
+      @       && (\bigint) off[nb - 1] + pidx < elems.length
+      @       && elems[(\bigint) off[nb - 1] + pidx] == x;
+      @   assignable \strictly_nothing;
+      @   ensures \dl_seqPerm(\seq_concat(\dl_seqSub(elems, 0, (\bigint) off[nb - 1] + pidx),
+      @       \seq_concat(\seq_singleton(x), \dl_seqSub(elems, (\bigint) off[nb - 1] + pidx + 1, elems.length))),
+      @       \seq_concat(\seq_singleton(x),
+      @       \seq_concat(\dl_seqSub(elems, 0, (\bigint) off[nb - 1] + pidx),
+      @                   \dl_seqSub(elems, (\bigint) off[nb - 1] + pidx + 1, elems.length))));
+      @*/
+    private /*@ helper @*/ void midPermAt(int pidx, int x) {
+        permMid();
+    }
+
+    /** Verification lemma: moving the middle element {@code x} to the front permutes a sequence. */
+    /*@ private normal_behavior
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int x; (\forall \seq A; (\forall \seq B;
+      @       \dl_seqPerm(\seq_concat(A, \seq_concat(\seq_singleton(x), B)),
+      @                    \seq_concat(\seq_singleton(x), \seq_concat(A, B))))));
+      @*/
+    private static /*@ helper @*/ void permMid() {
         removePerm();
+    }
+
+    /** Verification lemma: {@code S} is {@code A}, then {@code x}, then {@code B} when they agree pointwise. */
+    /*@ private normal_behavior
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int x; (\forall \seq S; (\forall \seq A; (\forall \seq B;
+      @       A.length + B.length + 1 == S.length && S.length <= Integer.MAX_VALUE
+      @       && (\forall int i; 0 <= i && i < S.length;
+      @              i < A.length ? A[i] == S[i] : (i == A.length ? S[i] == x : B[i - A.length - 1] == S[i]))
+      @       ==> S == \seq_concat(A, \seq_concat(\seq_singleton(x), B))))));
+      @*/
+    private static /*@ helper @*/ void extMid() {
+    }
+
+    /** Verification lemma: a lower bound on all keys bounds the keys left after a removal. */
+    /*@ private normal_behavior
+      @   requires 1 <= nb && nb <= off.length && 0 <= pidx && 0 <= (\bigint) off[nb - 1]
+      @       && (\bigint) off[nb - 1] + pidx < elems.length && elems.length == size_
+      @       && size_ <= Integer.MAX_VALUE / 2
+      @       && (\forall int k; 0 <= k && k < size_; p <= (\bigint) elems[k]);
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int i; 0 <= i && i < elems.length - 1;
+      @       p <= (\bigint) \seq_concat(\dl_seqSub(elems, 0, (\bigint) off[nb - 1] + pidx),
+      @                   \dl_seqSub(elems, (\bigint) off[nb - 1] + pidx + 1, elems.length))[i]);
+      @*/
+    private /*@ helper @*/ void removeMin(int pidx, int p) {
+    }
+
+    /** Verification lemma: the bottom bucket's coupling and range, one position up from {@code pidx}. */
+    /*@ private normal_behavior
+      @   requires shape() && coupled() && ranged() && 0 <= pidx && pidx < lens[nb - 1]
+      @       && (\bigint) bot == (\bigint) nb - 1 && (\bigint) len1 == (\bigint) lens[nb - 1] - 1;
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int i; pidx <= i && i + 1 < lens[nb - 1];
+      @       (\bigint) elems[(\bigint) off[nb - 1] + i + 1] == bucketData[bucketStart[nb - 1] + i + 1]
+      @       && elems[(\bigint) off[nb - 1] + i + 1] == bucketData[bucketStart[nb - 1] + i + 1]
+      @       && (0 < nb - 1 ==> (\bigint) elems[(\bigint) off[nb - 1] + i + 1] <= pivots[nb - 2]));
+      @*/
+    private /*@ helper @*/ void bottomShift(int pidx, int bot, int len1) {
+        bottomShiftK(pidx, bot, len1);
+    }
+
+    /** Verification lemma: the bottom bucket's coupling and range above {@code pidx}, indexed by the arena position {@code k}. */
+    /*@ private normal_behavior
+      @   requires shape() && coupled() && ranged() && 0 <= pidx && pidx < lens[nb - 1]
+      @       && (\bigint) bot == (\bigint) nb - 1 && (\bigint) len1 == (\bigint) lens[nb - 1] - 1;
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int k; bucketStart[bot] + pidx < k && k <= bucketStart[bot] + len1;
+      @       (\bigint) elems[k - bucketStart[bot] + (\bigint) off[bot]] == bucketData[k]
+      @       && elems[k - bucketStart[bot] + (\bigint) off[bot]] == bucketData[k]
+      @       && (0 < bot ==> (\bigint) elems[k - bucketStart[bot] + (\bigint) off[bot]] <= pivots[bot - 1])
+      @       && (0 < bot ==> bucketData[k] <= pivots[bot - 1]));
+      @*/
+    private /*@ helper @*/ void bottomShiftK(int pidx, int bot, int len1) {
+        /*@ loop_invariant pidx <= t && t <= len1
+          @   && (\forall int k; bucketStart[bot] + pidx < k && k <= bucketStart[bot] + t;
+          @       (\bigint) elems[k - bucketStart[bot] + (\bigint) off[bot]] == bucketData[k]
+          @       && elems[k - bucketStart[bot] + (\bigint) off[bot]] == bucketData[k]
+          @       && (0 < bot ==> (\bigint) elems[k - bucketStart[bot] + (\bigint) off[bot]] <= pivots[bot - 1])
+          @       && (0 < bot ==> bucketData[k] <= pivots[bot - 1]));
+          @ assignable \strictly_nothing;
+          @ decreases len1 - t;
+          @*/
+        for (int t = pidx; t < len1; t++) {
+            int t1 = inc(t);
+            coupledAt(bot, t1);
+            rangedAt(bot, t1);
+            extendK(pidx, bot, t, t1);
+        }
+    }
+
+    /** Verification lemma: one loop step of {@link #bottomShiftK}. */
+    /*@ private normal_behavior
+      @   requires 1 <= nb && nb <= lens.length && nb <= bucketStart.length
+      @       && 0 <= bot && (\bigint) bot == (\bigint) nb - 1 && (\bigint) t1 == (\bigint) t + 1
+      @       && 0 <= pidx && pidx <= t && t1 < lens[bot]
+      @       && (\forall int k; bucketStart[bot] + pidx < k && k <= bucketStart[bot] + t;
+      @       (\bigint) elems[k - bucketStart[bot] + (\bigint) off[bot]] == bucketData[k]
+      @       && elems[k - bucketStart[bot] + (\bigint) off[bot]] == bucketData[k]
+      @       && (0 < bot ==> (\bigint) elems[k - bucketStart[bot] + (\bigint) off[bot]] <= pivots[bot - 1])
+      @       && (0 < bot ==> bucketData[k] <= pivots[bot - 1]))
+      @       && (\bigint) elems[(\bigint) off[bot] + t1] == bucketData[bucketStart[bot] + t1]
+      @       && elems[(\bigint) off[bot] + t1] == bucketData[bucketStart[bot] + t1]
+      @       && (0 < bot ==> (\bigint) elems[(\bigint) off[bot] + t1] <= pivots[bot - 1]);
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int k; bucketStart[bot] + pidx < k && k <= bucketStart[bot] + t1;
+      @       (\bigint) elems[k - bucketStart[bot] + (\bigint) off[bot]] == bucketData[k]
+      @       && elems[k - bucketStart[bot] + (\bigint) off[bot]] == bucketData[k]
+      @       && (0 < bot ==> (\bigint) elems[k - bucketStart[bot] + (\bigint) off[bot]] <= pivots[bot - 1])
+      @       && (0 < bot ==> bucketData[k] <= pivots[bot - 1]));
+      @*/
+    private /*@ helper @*/ void extendK(int pidx, int bot, int t, int t1) {
+    }
+
+    /** Verification lemma: every bucket above the bottom one ends where the bottom one starts. */
+    /*@ private normal_behavior
+      @   requires shape() && offs();
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int b; 0 <= b && b < nb - 1; (\bigint) off[b] + lens[b] <= (\bigint) off[nb - 1]);
+      @*/
+    private /*@ helper @*/ void belowBottom() {
+    }
+
+    /** Verification lemma: every bucket region above the bottom one lies before the bottom region. */
+    /*@ private normal_behavior
+      @   requires shape();
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int b; 0 <= b && b < nb - 1; bucketStart[b] + bucketCap[b] <= bucketStart[nb - 1]);
+      @*/
+    private /*@ helper @*/ void sepBottom() {
+    }
+
+    /** {@link #removeAt}, carrying {@link #removeFacts}' conclusions over to the new state. */
+    /*@ private normal_behavior
+      @   requires shape() && offs() && coupled() && ranged() && floors();
+      @   requires base == bucketStart[nb - 1] && len == lens[nb - 1] && 1 < len
+      @       && 0 <= pidx && pidx < len
+      @       && (\bigint) len1 == (\bigint) len - 1 && (\bigint) sz1 == (\bigint) size_ - 1
+      @       && (\bigint) bot == (\bigint) nb - 1;
+      @   requires \dl_seqPerm(elems, \seq_concat(\seq_singleton(p),
+      @       \seq_concat(\dl_seqSub(elems, 0, (\bigint) off[nb - 1] + pidx),
+      @                   \dl_seqSub(elems, (\bigint) off[nb - 1] + pidx + 1, elems.length))));
+      @   requires (\forall int i; 0 <= i && i < elems.length - 1;
+      @       p <= (\bigint) \seq_concat(\dl_seqSub(elems, 0, (\bigint) off[nb - 1] + pidx),
+      @                   \dl_seqSub(elems, (\bigint) off[nb - 1] + pidx + 1, elems.length))[i]);
+      @   assignable bucketData[*], lens[bot], size_, elems, off;
+      @   ensures \invariant_for(this);
+      @   ensures \dl_seqPerm(\old(elems), \seq_concat(\seq_singleton(p), elems))
+      @       && (\forall int i; 0 <= i && i < elems.length; p <= (\bigint) elems[i]);
+      @*/
+    private /*@ helper @*/ void removeTail(int base, int len, int pidx, int len1, int sz1, int bot, int p) {
+        removeAt(base, len, pidx, len1, sz1, bot);
+    }
+
+    /** Removes position {@code pidx} of the bottom bucket by shifting; updates the ghost view. */
+    /*@ private normal_behavior
+      @   requires shape() && offs() && coupled() && ranged() && floors();
+      @   requires base == bucketStart[nb - 1] && len == lens[nb - 1] && 1 < len
+      @       && 0 <= pidx && pidx < len
+      @       && (\bigint) len1 == (\bigint) len - 1 && (\bigint) sz1 == (\bigint) size_ - 1
+      @       && (\bigint) bot == (\bigint) nb - 1;
+      @   assignable bucketData[*], lens[bot], size_, elems, off;
+      @   ensures \invariant_for(this);
+      @   ensures elems == \seq_concat(\dl_seqSub(\old(elems), 0, (\bigint) \old(off[nb - 1]) + pidx),
+      @       \dl_seqSub(\old(elems), (\bigint) \old(off[nb - 1]) + pidx + 1, \old(elems).length));
+      @*/
+    private /*@ helper @*/ void removeAt(int base, int len, int pidx, int len1, int sz1, int bot) {
+        bottomShift(pidx, bot, len1);
+        belowBottom();
+        sepBottom();
         //@ ghost \seq e0 = elems;
         //@ ghost \seq f0 = off;
-        //@ assert e0 == \seq_concat(\dl_seqSub(e0, 0, (\bigint) f0[nb - 1] + pidx), \seq_concat(\seq_singleton(p), \dl_seqSub(e0, (\bigint) f0[nb - 1] + pidx + 1, e0.length)));
         shiftDown(base, len, pidx);
-        lens[nb - 1] = len - 1;
-        size_--;
-        //@ set elems = \seq_concat(\dl_seqSub(e0, 0, (\bigint) f0[nb - 1] + pidx), \dl_seqSub(e0, (\bigint) f0[nb - 1] + pidx + 1, e0.length));
-        //@ set off = (\seq_def int c; 0; nb + 1; c < nb ? (\bigint) f0[c] : (\bigint) f0[c] - 1);
-        return p;
+        lens[bot] = len1;
+        size_ = sz1;
+        //@ set elems = \seq_concat(\dl_seqSub(e0, 0, (\bigint) f0[bot] + pidx), \dl_seqSub(e0, (\bigint) f0[bot] + pidx + 1, e0.length));
+        //@ set off = (\seq_def int c; 0; nb + 1; c <= bot ? (\bigint) f0[c] : (\bigint) f0[c] - 1);
     }
 
     /** Shifts {@code bucketData[base + pidx + 1 .. base + len)} down by one slot. */
@@ -386,6 +628,100 @@ public class QuickHeap {
         for (int j = pidx; j + 1 < len; j++) {
             bucketData[base + j] = bucketData[base + j + 1];
         }
+    }
+
+    /** Verification lemma: {@link #bottomMin}'s facts restated for the key {@code x} read from the bottom bucket. */
+    /*@ private normal_behavior
+      @   requires x == bucketData[bucketStart[nb - 1]];
+      @   requires elems.length >= 1 && elems.length <= Integer.MAX_VALUE
+      @       && elems[elems.length - 1] == bucketData[bucketStart[nb - 1]]
+      @       && (\forall int k; 0 <= k && k < elems.length; bucketData[bucketStart[nb - 1]] <= (\bigint) elems[k]);
+      @   assignable \strictly_nothing;
+      @   ensures elems.length >= 1 && elems.length <= Integer.MAX_VALUE && elems[elems.length - 1] == x
+      @       && (\forall int k; 0 <= k && k < elems.length; x <= (\bigint) elems[k]);
+      @*/
+    private /*@ helper @*/ void lastFacts(int x) {
+    }
+
+    /** Verification lemma: every bucket above the bottom one ends before the last key. */
+    /*@ private normal_behavior
+      @   requires shape() && offs() && 1 < nb && lens[nb - 1] == 1;
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int b; 0 <= b && b < nb - 1; (\bigint) off[b] + lens[b] <= (\bigint) size_ - 1);
+      @*/
+    private /*@ helper @*/ void dropOff() {
+        offAt(nb - 1);
+    }
+
+    /** The first key of the bottom bucket. */
+    /*@ private normal_behavior
+      @   requires bucketData != null && bucketStart != null && 0 < nb && nb <= bucketStart.length
+      @       && 0 <= bucketStart[nb - 1] && bucketStart[nb - 1] < bucketData.length;
+      @   assignable \strictly_nothing;
+      @   ensures \result == bucketData[bucketStart[nb - 1]];
+      @*/
+    private /*@ helper @*/ int bottomKey() {
+        return bucketData[bucketStart[nb - 1]];
+    }
+
+    /** Verification lemma: the bottom bucket holds one key {@code x}; removing it from {@link #elems}. */
+    /*@ private normal_behavior
+      @   requires shape() && offs() && coupled() && ranged() && floors() && lens[nb - 1] == 1
+      @       && x == bucketData[bucketStart[nb - 1]];
+      @   assignable \strictly_nothing;
+      @   ensures \dl_seqPerm(elems, \seq_concat(\seq_singleton(x), \dl_seqSub(elems, 0, elems.length - 1)));
+      @   ensures (\forall int i; 0 <= i && i < elems.length - 1; x <= (\bigint) \dl_seqSub(elems, 0, elems.length - 1)[i]);
+      @   ensures elems.length == size_ && (\bigint) off[nb - 1] == size_ - 1;
+      @*/
+    private /*@ helper @*/ void takeAll(int x) {
+        bottomMin();
+        lastFacts(x);
+        takeFacts(x);
+    }
+
+    /** Verification lemma: removing the last key {@code x}, a minimum, from {@link #elems}. */
+    /*@ private normal_behavior
+      @   requires elems.length >= 1 && elems.length <= Integer.MAX_VALUE && elems[elems.length - 1] == x
+      @       && (\forall int k; 0 <= k && k < elems.length; x <= (\bigint) elems[k]);
+      @   assignable \strictly_nothing;
+      @   ensures \dl_seqPerm(elems, \seq_concat(\seq_singleton(x), \dl_seqSub(elems, 0, elems.length - 1)));
+      @   ensures (\forall int i; 0 <= i && i < elems.length - 1; x <= (\bigint) \dl_seqSub(elems, 0, elems.length - 1)[i]);
+      @*/
+    private /*@ helper @*/ void takeFacts(int x) {
+        rotLast();
+        lowerSub();
+    }
+
+    /** Verification lemma: a lower bound on all of {@code S} holds on its prefix. */
+    /*@ private normal_behavior
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int x; (\forall \seq S; (\forall int n; 0 <= n && n <= S.length
+      @       && (\forall int k; 0 <= k && k < S.length; x <= (\bigint) S[k])
+      @       ==> (\forall int i; 0 <= i && i < n; x <= (\bigint) \dl_seqSub(S, 0, n)[i]))));
+      @*/
+    private static /*@ helper @*/ void lowerSub() {
+    }
+
+    /** Verification lemma: {@code S} is {@code A} followed by {@code x} when they agree pointwise. */
+    /*@ private normal_behavior
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int x; (\forall \seq S; (\forall \seq A; A.length + 1 == S.length && S.length <= Integer.MAX_VALUE && S[A.length] == x
+      @       && (\forall int i; 0 <= i && i < A.length; A[i] == S[i])
+      @       ==> S == \seq_concat(A, \seq_singleton(x)))));
+      @*/
+    private static /*@ helper @*/ void extLast() {
+    }
+
+    /** Verification lemma: moving the last element {@code x} of {@code S} to the front permutes it. */
+    /*@ private normal_behavior
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int x; (\forall \seq S; (\forall \seq A; A.length + 1 == S.length && S.length <= Integer.MAX_VALUE && S[A.length] == x
+      @       && (\forall int i; 0 <= i && i < A.length; A[i] == S[i])
+      @       ==> \dl_seqPerm(S, \seq_concat(\seq_singleton(x), A)))));
+      @*/
+    private static /*@ helper @*/ void rotLast() {
+        extLast();
+        rotPerm();
     }
 
     /** Verification lemma: removing one occurrence of {@code x} is a rotation of it to the front. */
@@ -415,20 +751,23 @@ public class QuickHeap {
         if (np > 0) {
             floorsAt(np - 1);
         }
-        coupledBottom();
+        sliceAt(nb - 1);
+        geBottom(p);
     }
 
-    /** Verification lemma: {@link #coupled()} for the bottom bucket, by global index. */
+    /** Verification lemma: a lower bound on the bottom bucket's arena slice holds for its keys, by absolute index. */
     /*@ private normal_behavior
-      @   requires shape() && offs() && coupled();
+      @   requires bucketData != null && bucketStart != null && lens != null && 1 <= nb
+      @       && nb <= bucketStart.length && nb <= lens.length && lens[nb - 1] <= bucketData.length;
+      @   requires (\forall int i; 0 <= i && i < lens[nb - 1];
+      @       (\bigint) elems[(\bigint) off[nb - 1] + i] == bucketData[bucketStart[nb - 1] + i]);
+      @   requires (\forall int i; 0 <= i && i < lens[nb - 1]; p <= bucketData[bucketStart[nb - 1] + i]);
       @   assignable \strictly_nothing;
-      @   ensures (\forall int k; (\bigint) off[nb - 1] <= k && k < size_;
-      @       (\bigint) elems[k] == bucketData[bucketStart[nb - 1] + (k - (\bigint) off[nb - 1])]);
+      @   ensures (\forall int k; (\bigint) off[nb - 1] <= k && k < (\bigint) off[nb - 1] + lens[nb - 1];
+      @       p <= (\bigint) elems[k]);
       @*/
-    private /*@ helper @*/ void coupledBottom() {
-        offAt(nb - 1);
+    private /*@ helper @*/ void geBottom(int p) {
     }
-
 
     /**
      * Splits the bottom bucket after a partition: the kept part {@code b[0 .. kept)} stays as
@@ -512,6 +851,9 @@ public class QuickHeap {
       @   ensures elems[size_ - 1] == bucketData[bucketStart[nb - 1]]
       @       && (\bigint) off[nb - 1] == size_ - 1
       @       && (\forall int k; 0 <= k && k < size_; bucketData[bucketStart[nb - 1]] <= (\bigint) elems[k]);
+      @   ensures elems.length == size_ && elems.length >= 1 && elems.length <= Integer.MAX_VALUE
+      @       && elems[elems.length - 1] == bucketData[bucketStart[nb - 1]]
+      @       && (\forall int k; 0 <= k && k < elems.length; bucketData[bucketStart[nb - 1]] <= (\bigint) elems[k]);
       @*/
     private /*@ helper @*/ void bottomMin() {
         coupledAt(nb - 1, 0);
@@ -530,6 +872,17 @@ public class QuickHeap {
       @       && elems[(\bigint) off[b] + i] == bucketData[bucketStart[b] + i];
       @*/
     private /*@ helper @*/ void coupledAt(int b, int i) {
+    }
+
+    /** Verification lemma: bucket {@code b}'s slice of {@link #coupled()} (typed form). */
+    /*@ private normal_behavior
+      @   requires coupled();
+      @   requires 0 <= b && b < nb;
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int i; 0 <= i && i < lens[b];
+      @       (\bigint) elems[(\bigint) off[b] + i] == bucketData[bucketStart[b] + i]);
+      @*/
+    private /*@ helper @*/ void sliceAt(int b) {
     }
 
     /** Verification lemma: one instance of {@link #ranged()}. */
@@ -566,26 +919,71 @@ public class QuickHeap {
       @   requires \invariant_for(this) && lens[nb - 1] == 1;
       @   assignable nb, np, size_, lens[0], elems, off;
       @   ensures \invariant_for(this);
-      @   ensures \dl_seqPerm(\old(elems), \seq_concat(\seq_singleton(\result), elems))
-      @       && (\forall int i; 0 <= i && i < elems.length; \result <= (\bigint) elems[i]);
+      @   ensures \dl_seqPerm(\old(elems), \seq_concat(\seq_singleton(\result), elems));
+      @   ensures elems == \dl_seqSub(\old(elems), 0, \old(elems).length - 1)
+      @       && elems.length == \old(elems).length - 1;
+      @   ensures (\forall int i; 0 <= i && i < \old(elems).length - 1;
+      @       \result <= (\bigint) \dl_seqSub(\old(elems), 0, \old(elems).length - 1)[i]);
       @*/
     private /*@ helper @*/ int takeLast() {
-        int x = bucketData[bucketStart[nb - 1]];
-        bottomMin();
-        rotPerm();
-        //@ ghost \seq e0 = elems;
-        //@ assert e0 == \seq_concat(\dl_seqSub(e0, 0, e0.length - 1), \seq_singleton(x));
+        int x = bottomKey();
+        takeAll(x);
         if (np > 0) {
-            nb--;
-            np--;
-            //@ set off = \dl_seqSub(off, 0, nb + 1);
+            dropOff();
+            int nb1 = dec(nb);
+            int np1 = dec(np);
+            int sz1 = dec(size_);
+            dropBottom(nb1, np1, sz1);
         } else {
+            //@ ghost \seq e0 = elems;
             lens[0] = 0;
             //@ set off = (\seq_def int c; 0; 2; 0);
+            size_--;
+            //@ set elems = \dl_seqSub(e0, 0, e0.length - 1);
         }
-        size_--;
-        //@ set elems = \dl_seqSub(e0, 0, e0.length - 1);
         return x;
+    }
+
+    /** Verification helper: {@code v + 1} without an overflow case split. */
+    /*@ private normal_behavior
+      @   requires v < Integer.MAX_VALUE;
+      @   assignable \strictly_nothing;
+      @   ensures (\bigint) \result == (\bigint) v + 1;
+      @*/
+    private static /*@ helper @*/ int inc(int v) {
+        return v + 1;
+    }
+
+    /** {@code v - 1}, for a {@code v} that does not wrap. */
+    /*@ private normal_behavior
+      @   requires 0 < v;
+      @   assignable \strictly_nothing;
+      @   ensures (\bigint) \result == (\bigint) v - 1;
+      @*/
+    private static /*@ helper @*/ int dec(int v) {
+        return v - 1;
+    }
+
+    /** Drops the bottom bucket (whose only key was already taken); updates the ghost view. */
+    /*@ private normal_behavior
+      @   requires shape() && offs() && coupled() && ranged() && floors();
+      @   requires lens[nb - 1] == 1 && 0 < np
+      @       && (\bigint) nb1 == (\bigint) nb - 1 && (\bigint) np1 == (\bigint) np - 1
+      @       && (\bigint) sz1 == (\bigint) size_ - 1
+      @       && (\bigint) off[nb - 1] == size_ - 1 && elems.length == size_
+      @       && (\forall int b; 0 <= b && b < nb - 1; (\bigint) off[b] + lens[b] <= (\bigint) size_ - 1);
+      @   assignable nb, np, size_, elems, off;
+      @   ensures \invariant_for(this);
+      @   ensures elems == \dl_seqSub(\old(elems), 0, \old(elems).length - 1);
+      @*/
+    private /*@ helper @*/ void dropBottom(int nb1, int np1, int sz1) {
+        //@ ghost \seq e0 = elems;
+        //@ ghost \seq f0 = off;
+        nb = nb1;
+        np = np1;
+        size_ = sz1;
+        //@ set off = (\seq_def int c; 0; nb + 1; (\bigint) f0[c]);
+        //@ set elems = \dl_seqSub(e0, 0, e0.length - 1);
     }
 
     /**
