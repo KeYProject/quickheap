@@ -256,7 +256,8 @@ What this means:
   bottom bucket into two buckets, and `drainBottom`, the loop that calls it. Until they close,
   the functional contract of `pop` is not verified end to end.
 * **Work in progress on `splitBottom`/`drainBottom` (status 2026-12-20, not yet in `src` or
-  in the gate).** On a working copy, every step under both rows closes except one:
+  in the gate).** On a working copy, **every step under both rows now closes**, each in two
+  runs; the change still has to be merged into `src` and the gate:
   * **`drainBottom` closes** (two runs, 802 s and 982 s), with class axioms switched off for the
     row (`CLASS_AXIOM_OFF`, sound: it only withholds rules). This needed:
     * the loop body moved into a helper `drainStep()` (closes, about 10 minutes), with its second
@@ -267,14 +268,18 @@ What this means:
       atoms;
     * small helpers whose contracts say that each new array differs from the heap's arrays.
   * **`splitBottom` closes on top of `splitSet`, and `splitSet` closes** (about 400 s) on top
-    of its write step `splitWrite`. **`splitWrite` is the one open step.** As a single method it
-    did not close: the best run ended with 8 open goals, and a run with a 128 GB heap ran out of
-    memory after 131 minutes. It is now split into three parts:
-    * `splitArena` writes the two halves into the arena (closes, about 2 minutes, two runs);
-    * `splitFields` updates the bucket fields, the pivot stack and the ghost state, and states
-      the post lemmas' preconditions as its postcondition (closes, about 14 minutes);
-    * `splitWrite` itself only calls these and the post lemmas. It is down to 1 to 5 open goals
-      and still being worked on.
+    of its write step `splitWrite`, and **`splitWrite` closes** (two runs, 1202 s and 1274 s).
+    As a single method it did not close: the best run ended with 8 open goals, and a run with a
+    128 GB heap ran out of memory after 131 minutes. It is now split into three parts:
+    * `splitArena` writes the two halves into the arena (closes, about 2 minutes);
+    * `splitFields` updates the bucket fields, the pivot stack and the ghost state (closes,
+      about 13 minutes). Its postcondition is five named predicates (`shapePre()`, `offsPre()`,
+      `coupledPre()`, `rangedPre()`, `floorsPre(kept, p)`), each the whole precondition of one
+      post lemma, plus the fact that the array fields themselves are unchanged;
+    * `splitWrite` itself is only a sequence of calls: `splitArena`, `splitFields`, the five
+      post lemmas and `invBack`. Every precondition is then matched predicate to predicate.
+  * In the gate, `splitWrite` needs a per-row limit of at least 1800 s, and four rows
+    (`drainBottom`, `drainStep`, `takeMin`, `splitArena`) need a 2-million step budget.
   * Fixes found on the way:
     * Under `NON_LIN_ARITH_NONE`, KeY never expands `inRangeInt`. A call that passes a field as
       an `int` argument (`dec(nb)`) therefore cannot be proved, because the range of a field is
@@ -292,6 +297,10 @@ What this means:
     * After a call whose frame contains `bucketCap[*]`, KeY may not see that the field
       `bucketCap` itself is unchanged. An explicit `bucketCap == \old(bucketCap)` postcondition
       fixes it.
+    * Wrapping a long precondition in a model predicate protects it only while the predicate
+      stays folded. Under the default class-axiom setting KeY unfolds it at once, so the
+      unfolded formulas run into the problems above again. `splitWrite` closes with class axioms
+      delayed (`CLASS_AXIOM_DELAYED`), not with the default setting.
   * The work changes two existing behaviours that tests check: the pivot array now grows to
     `2n + 1` slots (it could be empty before, which broke an invariant fact), and the private
     `partition` takes the bound above the bottom bucket as a fifth argument. Tests and the
