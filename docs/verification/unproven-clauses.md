@@ -1,5 +1,10 @@
 # Postconditions and invariants that are not machine-proved — per method
 
+> **Superseded (2026-12-20).** This document describes the `QuickHeap` specification *before*
+> its re-specification over a ghost sequence (2026-12-18). The current `QuickHeap` is fully
+> verified (208 of 208 gate rows); see the [README status section](../../README.md#verification-status-authoritative-2026-12-20)
+> and [`verification/contract-overview.md`](contract-overview.md). Kept as a record.
+
 > **Scope.** This audit covers `QuickHeap` (the SimdQuickHeap layout). Every contract of
 > `ClassicQuickHeap` is closed; see
 > [`../classic-quickheap-verification.md`](../classic-quickheap-verification.md).

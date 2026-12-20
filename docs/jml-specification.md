@@ -1,5 +1,10 @@
 # JML Specification of `edu.kit.quickheap.QuickHeap` — Report
 
+> **Superseded (2026-12-20).** This document describes the `QuickHeap` specification *before*
+> its re-specification over a ghost sequence (2026-12-18). The current `QuickHeap` is fully
+> verified (208 of 208 gate rows); see the [README status section](../README.md#verification-status-authoritative-2026-12-20)
+> and [`verification/contract-overview.md`](verification/contract-overview.md). Kept as a record.
+
 > **Scope.** This report covers `QuickHeap` (the SimdQuickHeap layout, partially verified).
 > The fully verified `ClassicQuickHeap` is documented in
 > [`classic-quickheap-verification.md`](classic-quickheap-verification.md).

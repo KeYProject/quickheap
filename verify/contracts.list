@@ -197,7 +197,7 @@ edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::shapeOnA([I,[I,[I,[I)].
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::shapeOnFrom()].JML normal_behavior operation contract.0	shapeOnFrom	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE,CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::shapePre()].JML model_behavior operation contract.0	shapePre-def	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE,CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::sliceAtInt(int)].JML normal_behavior operation contract.0	sliceAtInt	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE,CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
-edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::splitBelow(int,int)].JML normal_behavior operation contract.0	splitBelow	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE,CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
+edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::splitBelow(int,int)].JML normal_behavior operation contract.0	splitBelow	CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED,QUANTIFIERS_OPTIONS_KEY=QUANTIFIERS_NON_SPLITTING_WITH_PROGS
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::splitPerm()].JML normal_behavior operation contract.0	splitPerm	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE,CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::splitPermI()].JML normal_behavior operation contract.0	splitPermI	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE,CLASS_AXIOM_OPTIONS_KEY=CLASS_AXIOM_DELAYED
 edu.kit.quickheap.QuickHeap[edu.kit.quickheap.QuickHeap::coupledIs()].JML normal_behavior operation contract.0	coupledIs	NON_LIN_ARITH_OPTIONS_KEY=NON_LIN_ARITH_NONE

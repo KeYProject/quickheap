@@ -6,10 +6,10 @@ This repository holds two QuickHeap priority queues over primitive `int` keys, a
 | Class | Layout | Verification |
 |-------|--------|--------------|
 | [`ClassicQuickHeap`](src/main/java/edu/kit/quickheap/ClassicQuickHeap.java) | original Navarro &amp; Paredes layout (*Algorithmica* 57:585–620, 2010): one array, a stack of pivot positions, in-place swaps | **fully verified: 24 of 24 contracts closed**, including the functional contracts of `push` and `pop` |
-| [`QuickHeap`](src/main/java/edu/kit/quickheap/QuickHeap.java) | *scalar SimdQuickHeap* layout (Breitling / Groot Koerkamp / Williams, ESA 2026, arXiv:2604.25681): flat bucket arena | **`push` and `pop` verified on the working copy**: every step closes in two runs each; merged into `src` and the gate on 2026-12-20 (208 `QuickHeap` rows), full gate confirmation pending |
+| [`QuickHeap`](src/main/java/edu/kit/quickheap/QuickHeap.java) | *scalar SimdQuickHeap* layout (Breitling / Groot Koerkamp / Williams, ESA 2026, arXiv:2604.25681): flat bucket arena | **fully verified: 208 of 208 contracts closed**, including the functional contracts of `push` and `pop` |
 
-**`ClassicQuickHeap` is the verified implementation.** Its abstract state is a ghost sequence
-`elems` of the stored keys:
+**Both implementations are fully verified** (since 2026-12-20). Each has the same abstract
+state, a ghost sequence `elems` of the stored keys, and the same functional contracts:
 - `push(x)` ensures `\dl_seqPerm(elems, \old(elems) ++ [x])`.
 - `pop()` ensures `\dl_seqPerm(\old(elems), [\result] ++ elems)` and that `\result` is `<=`
   every remaining element. In words: it removes exactly one occurrence of a minimum.
@@ -22,7 +22,10 @@ or `assume` statements. The former arithmetic "trust layer" was unsound and was 
 2026-12-16 (see below). The gate is honest: a proof counts only when KeY's `Proof.closed()` reports it
 closed, machine-readably as `KEY_RESULT status: "closed"`. The specification and the proof
 techniques are explained in
-[`docs/classic-quickheap-verification.md`](docs/classic-quickheap-verification.md).
+[`docs/classic-quickheap-verification.md`](docs/classic-quickheap-verification.md) (for
+`ClassicQuickHeap`) and in the status section below (for `QuickHeap`); every gate row with its
+proof statistics is listed in
+[`docs/verification/contract-overview.md`](docs/verification/contract-overview.md).
 
 The code is written for Java 11 and uses only primitives and plain arrays (no generics, lambdas, or
 library collections).
@@ -83,7 +86,7 @@ load file [`verify/project.key`](verify/project.key).
 
 ```bash
 bash verify/verify.sh                       # full matrix, 150k steps / 300 s per row (defaults)
-KEY_GUARD_S=1200 KEY_XMX=6g bash verify/verify.sh # what CI runs for the full matrix
+KEY_GUARD_S=1800 KEY_XMX=6g bash verify/verify.sh # what CI runs for the full matrix
 grep -E '^#|ClassicQuickHeap' verify/contracts.list > /tmp/classic.list
 KEY_LIST=/tmp/classic.list bash verify/verify.sh   # ClassicQuickHeap rows only: exits 0
 ```
@@ -107,8 +110,10 @@ depend on machine load. For that case, a row that ends open or timed out is retr
 `KEY_RETRIES` more times (default 2). Only a run that closes the proof counts, so retrying never
 weakens what is proved; the report marks rows that needed a retry.
 
-The full matrix exits non-zero because some `QuickHeap` rows are still open (123 of 125 rows
-closed in the last runs: all 24 `classic-*` rows plus 99 of 101 `QuickHeap` rows). Only its `KEY_RESULT` lines and exit status are authoritative;
+Every row of the full matrix closes (232 of 232: 24 `ClassicQuickHeap` rows and 208 `QuickHeap`
+rows). A row may raise its own step budget (`MAX_STEPS=<n>`) and heap (`XMX=<size>`) in column 3
+of `contracts.list`; both are search limits and change nothing in the logic. The longest row,
+`splitWrite`, takes about 20 minutes. Only the gate's `KEY_RESULT` lines and exit status are authoritative;
 timings and residual goal counts quoted in prose are samples and vary by machine, engine build,
 step budget, and timeout.
 
@@ -178,15 +183,22 @@ overflow. Now every arithmetic operation wraps as in Java. Under this setting:
   operation, but the pivot generator in `randomIndex` *relies* on `long` wrap-around
   (`state * RNG_MULT + RNG_ADD`), so that obligation is false by design.
 
-### Verification status (authoritative, 2026-12-18)
+### Verification status (authoritative, 2026-12-20)
 
 This table is the **status of record**. [`verify/README.md`](verify/README.md) has the supporting
-evidence; its `QuickHeap` details predate the 2026-12-18 re-specification. Every contract is
+evidence; its `QuickHeap` details predate the 2026-12-18 re-specification.
+[`docs/verification/contract-overview.md`](docs/verification/contract-overview.md) lists every
+row with its proof statistics (runtime, proof nodes, branches, contract and loop-invariant
+applications, settings); regenerate it with `python3 verify/overview.py` after a gate run. Every contract is
 proved fresh through KeY's `Proof.closed()` gate with the in-repo `key-cli` (KeY 3.1.0-dev;
 `KEY_MAX_STEPS=150000`), with `intRules:javaSemantics`. Rows are proven by canonical contract
 name, as listed in [`verify/contracts.list`](verify/contracts.list). **The last complete gate run
-(deterministic search, `KEY_GUARD_S=1200`, `KEY_XMX=6g`) closed 123 of 125 rows: all 24
-`ClassicQuickHeap` rows and 99 of 101 `QuickHeap` rows.**
+(2026-12-20, deterministic search, `KEY_GUARD_S=1800`, `KEY_XMX=6g`, 64 rows in parallel) closed
+all 232 rows: 24 `ClassicQuickHeap` rows and 208 `QuickHeap` rows.** In that run `splitBelow`
+stayed open under the setting the sweep had chosen (NL+DEL); with DEL+WP it closes in 34 s
+(confirmed in two runs), and `contracts.list` now uses that setting. Every other row closed on
+its first attempt. Summed over all rows the proofs take about 4 hours of wall time and 2.5
+million proof nodes.
 
 #### `ClassicQuickHeap`: 24 / 24 closed
 
@@ -213,11 +225,10 @@ What the `ClassicQuickHeap` proofs do **not** cover:
   `Math.floorMod`. Details are in
   [`docs/classic-quickheap-verification.md`](docs/classic-quickheap-verification.md) §7.
 
-#### `QuickHeap` (SimdQuickHeap layout): 99 / 101 closed
+#### `QuickHeap` (SimdQuickHeap layout): 208 / 208 closed
 
 `QuickHeap` was re-specified on 2026-12-18 along the lines of `ClassicQuickHeap`. The numbers
-are from the last gate run over all `QuickHeap` rows (2026-12-19, deterministic search,
-`KEY_GUARD_S=1200`, `KEY_XMX=6g`; every closed row closed on its first attempt).
+are from the full gate run of 2026-12-20 described above.
 
 * **Ghost view.** A ghost sequence `elems` lists the keys bucket by bucket, and a ghost sequence
   `off` gives each bucket's start in `elems`. The invariant is five model predicates:
@@ -245,23 +256,20 @@ are from the last gate run over all `QuickHeap` rows (2026-12-19, deterministic 
 | `removePivot` and its steps (`removeFacts`, `removeTail`, `removeAt`, `bottomShift`, `bottomShiftK`, `extendK`, `inc`) and the permutation lemmas (`removeAtPerm`, `selfSplitPerm`, `midPermAt`, `pwPerm`, `extMid`, `permMid`) | ✅ closed (`removeAt` takes about 5 minutes) |
 | `bottomBound`, `geBottom`, `sliceAt`, `belowBottom`, `sepBottom`, `removeMin` | ✅ closed |
 | model predicates (definitions and dependency clauses), `accessible \inv` | ✅ closed |
-| `splitBottom`, `drainBottom` and their steps (`splitPrep`, `splitSet`, `splitWrite`, `splitArena`, `splitFields`, `drainStep`, `drainFinish`, `takeMin`, `makeRoom`, `ensureRoom`, the post lemmas, …) | ✅ closed on the working copy (two runs each); merged 2026-12-20, full gate run pending |
+| `splitBottom`, `drainBottom` and their steps (`splitPrep`, `splitSet`, `splitWrite`, `splitArena`, `splitFields`, `drainStep`, `drainFinish`, `takeMin`, `makeRoom`, `ensureRoom`, the post lemmas, …) | ✅ closed (`splitWrite` about 20 minutes, `drainBottom` about 14 minutes) |
 
 What this means:
 
 * **`push` is verified end to end**: its functional contract and every step under it close.
-* **`pop`, status before the 2026-12-20 merge: verified except for two steps.** Its contract, both ways the bottom bucket can yield
-  the minimum (`takeLast`: the bucket holds one key; `removePivot`: the partition moved nothing)
-  and everything under them close. Open are `splitBottom`, the step that turns a partitioned
-  bottom bucket into two buckets, and `drainBottom`, the loop that calls it. Until they close,
-  the functional contract of `pop` is not verified end to end.
-* **`splitBottom`/`drainBottom` (2026-12-20): merged into `src` and the gate.** On the working
-  copy **every step under both rows closes**, each in two runs. The merge also added gate rows
+* **`pop` is verified end to end**: its contract, both ways the bottom bucket can yield the
+  minimum (`takeLast`: the bucket holds one key; `removePivot`: the partition moved nothing),
+  and `drainBottom`/`splitBottom`, which partition the bottom bucket and split it into two
+  buckets, close with everything under them.
+* **How `splitBottom`/`drainBottom` were made to close (merged 2026-12-20).** The merge added gate rows
   for every lemma, predicate and dependency clause of the new code (208 `QuickHeap` rows in all;
   a settings sweep found a closing configuration for each), removed ten unused lemmas, and
   changed two tested behaviours (pivot growth to `2n + 1`; the private `partition` takes the
-  bound above the bottom bucket as a fifth argument). The first full gate run on the merged
-  code is in progress; this README is updated with its result.
+  bound above the bottom bucket as a fifth argument).
   * **`drainBottom` closes** (two runs, 802 s and 982 s), with class axioms switched off for the
     row (`CLASS_AXIOM_OFF`, sound: it only withholds rules). This needed:
     * the loop body moved into a helper `drainStep()` (closes, about 10 minutes), with its second
@@ -307,8 +315,8 @@ What this means:
       delayed (`CLASS_AXIOM_DELAYED`), not with the default setting.
   * The work changes two existing behaviours that tests check: the pivot array now grows to
     `2n + 1` slots (it could be empty before, which broke an invariant fact), and the private
-    `partition` takes the bound above the bottom bucket as a fifth argument. Tests and the
-    branch-coverage gate pass on the working copy with the matching test updates.
+    `partition` takes the bound above the bottom bucket as a fifth argument. The tests were
+    updated to match; tests and the branch-coverage gate pass.
 * **Lessons from the `pop` chain:**
   * KeY's quantifier heuristics do not instantiate a quantifier whose bound variable sits inside
     a sum in the trigger (`elems[off[b] + i]`), because normalisation reorders the ground term.

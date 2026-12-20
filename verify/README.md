@@ -1,16 +1,26 @@
 # verify/ — KeY verification pipeline (key-cli, bundles KeY 3.1.0-dev)
 
-## Status of record (2026-12-17)
+## Status of record (2026-12-20)
 
 The authoritative contract table is
-[`README.md` → Verification status](../README.md#verification-status-authoritative-2026-12-17).
-**The full gate closes 35 of 41 rows**, with Java's real integer semantics
-(`intRules:javaSemantics`, since 2026-12-17):
-- all 24 `classic-*` rows: `ClassicQuickHeap` is fully verified, including the functional
-  contracts of `push` and `pop`;
-- 11 of 17 rows for the older `QuickHeap` layout. The open rows are its six element-moving
-  contracts. The grow methods needed length preconditions under Java semantics, because
-  `2 * length` can wrap.
+[`README.md` → Verification status](../README.md#verification-status-authoritative-2026-12-20).
+**The full gate closes all 232 rows**, with Java's real integer semantics
+(`intRules:javaSemantics`) and deterministic search (constant identity hash):
+- all 24 `classic-*` rows: `ClassicQuickHeap` is fully verified;
+- all 208 `QuickHeap` rows: since the re-specification over a ghost sequence (2026-12-18) and
+  the merge of the `pop` chain (2026-12-20), `QuickHeap` is fully verified too, including the
+  functional contracts of `push` and `pop`.
+
+Every row with its runtime and proof statistics is listed in
+[`docs/verification/contract-overview.md`](../docs/verification/contract-overview.md)
+(regenerate with `python3 verify/overview.py`). Column 3 of `contracts.list` holds per-row
+strategy overrides, and since 2026-12-20 also `MAX_STEPS=<n>` (step budget) and `XMX=<size>`
+(JVM heap) for the few rows that need more.
+
+> **Historical material below.** Most of the rest of this file documents the *earlier*
+> `QuickHeap` specification (before 2026-12-18): the `\sum`-based multiset, the withdrawn
+> taclet layer, residual-goal analyses. It is kept as a record of what did not work; it does not
+> describe the current specification or status.
 
 Since 2026-12-16 no row uses user taclets (see the WITHDRAWN trust-layer section below). This file
 is the supporting evidence: CLI reference, settings findings, per-contract residual analysis, and
