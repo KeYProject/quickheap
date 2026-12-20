@@ -98,33 +98,29 @@ including integer overflow. Our goal is full functional correctness of the publi
 a proof that anyone can re-run mechanically.
 
 \subsection{Contributions}
-This paper makes the following contributions.
-\begin{enumerate}
-  \item We present two QuickHeap implementations with machine-checked proofs, which are to our
-    knowledge the first: \code|ClassicQuickHeap| in the original layout of Navarro and Paredes,
-    and \code|QuickHeap| in the scalar SimdQuickHeap layout. For both, we prove that \code|push|
-    adds exactly the given key, that \code|pop| removes exactly one occurrence of a minimum and
-    returns it, and that \code|pop| on an empty heap throws an exception without changing the
-    state.
-  \item We give a specification that both layouts share: the contents are a ghost sequence, the
-    contracts are stated in terms of permutations, and the public contracts of the two classes
-    are the same.
-  \item We describe a proof decomposition for global invariants. The class invariant is split
-    into named model predicates that the proofs treat as opaque atoms; together with the pattern
-    ``lemma part in the old state plus a small state-change step'', this lets \KeY's automatic
-    search close every one of the \statAllRows{} obligations.
-  \item We present a sound and reproducible proof gate. Every obligation closes with \KeY's
-    standard rule base and \Java integer semantics including overflow, without user-defined
-    rules, axioms, or \code|assume| statements. A script re-proves every obligation from scratch,
-    accepts a proof only if \KeY itself reports it closed, and makes the proof search
-    deterministic with a constant identity hash.
-  \item We report concrete and reproducible observations about the automation of a modern
-    verifier: quantifier triggers that fail on sum indices, self-referential equations, integer
-    ranges that the prover does not know, model predicates that must stay folded,
-    nondeterministic proof search caused by identity hashing, and two soundness incidents in the
-    verification pipeline. For every obligation we also report the runtime, proof size, branches,
-    contract applications, and strategy settings (\cref{app:table}).
-\end{enumerate}
+Our first contribution is a pair of QuickHeap implementations with machine-checked proofs,
+which are to our knowledge the first: \code|ClassicQuickHeap| in the original layout of Navarro
+and Paredes, and \code|QuickHeap| in the scalar SimdQuickHeap layout. For both, we prove that
+\code|push| adds exactly the given key, that \code|pop| removes exactly one occurrence of a
+minimum and returns it, and that \code|pop| on an empty heap throws an exception without
+changing the state. These results rest on a specification that both layouts share: the contents
+are a ghost sequence, the contracts are stated in terms of permutations, and the public contracts
+of the two classes are the same. To make the proofs go through, we develop a proof decomposition
+for global invariants. The class invariant is split into named model predicates that the proofs
+treat as opaque atoms, and together with the pattern ``lemma part in the old state plus a small
+state-change step'', this lets \KeY's automatic search close every one of the \statAllRows{}
+obligations.
+
+What makes these proofs trustworthy is a sound and reproducible proof gate. Every obligation
+closes with \KeY's standard rule base and \Java integer semantics including overflow, without
+user-defined rules, axioms, or \code|assume| statements; a script re-proves every obligation
+from scratch, accepts a proof only if \KeY itself reports it closed, and makes the proof search
+deterministic with a constant identity hash. Finally, we report concrete and reproducible
+observations about the automation of a modern verifier: quantifier triggers that fail on sum
+indices, self-referential equations, integer ranges that the prover does not know, model
+predicates that must stay folded, nondeterministic proof search caused by identity hashing, and
+two soundness incidents in the verification pipeline. For every obligation we also report the
+runtime, proof size, branches, contract applications, and strategy settings (\cref{app:table}).
 
 \subsection{Outline}
 \Cref{sec:prelim} introduces \JML and \KeY. \Cref{sec:quickheap} explains QuickHeaps and our two
