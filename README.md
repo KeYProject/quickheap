@@ -266,11 +266,32 @@ What this means:
     * a lemma `basics()` that states the bookkeeping facts the loop invariant needs as plain
       atoms;
     * small helpers whose contracts say that each new array differs from the heap's arrays.
-  * **`splitBottom` closes on top of `splitSet`, and `splitSet` closes** (two runs, about
-    400 s each) on top of its write step `splitWrite`. **`splitWrite` is the one open step**: it
-    writes the split into the arena, updates the bookkeeping and re-establishes the invariant.
-    The best run (2M steps, 90 minutes) ends with 8 open goals, all at one call after the arena
-    write. The next step is to split it into an arena half and a bookkeeping half.
+  * **`splitBottom` closes on top of `splitSet`, and `splitSet` closes** (about 400 s) on top
+    of its write step `splitWrite`. **`splitWrite` is the one open step.** As a single method it
+    did not close: the best run ended with 8 open goals, and a run with a 128 GB heap ran out of
+    memory after 131 minutes. It is now split into three parts:
+    * `splitArena` writes the two halves into the arena (closes, about 2 minutes, two runs);
+    * `splitFields` updates the bucket fields, the pivot stack and the ghost state, and states
+      the post lemmas' preconditions as its postcondition (closes, about 14 minutes);
+    * `splitWrite` itself only calls these and the post lemmas. It is down to 1 to 5 open goals
+      and still being worked on.
+  * Fixes found on the way:
+    * Under `NON_LIN_ARITH_NONE`, KeY never expands `inRangeInt`. A call that passes a field as
+      an `int` argument (`dec(nb)`) therefore cannot be proved, because the range of a field is
+      not known. Helpers that read the field themselves (`nbDec()`, `nbInc()`, `npInc()`) avoid
+      the argument.
+    * KeY does not combine two quantified facts to get a third (pivot order plus
+      `p <= pivots[np - 1]` gives `p <= pivots[i]` for every `i`). A small lemma
+      (`pivotsAbove`) states the result.
+    * A method with several `also` spec cases is used through a combined contract, and the
+      caller then has to re-establish the large precondition once per case. One spec case
+      with all postconditions works better.
+    * A precondition such as `\forall int b; nb - 2 <= b && b < nb; …` does not match itself
+      under `NON_LIN_ARITH_NONE`: KeY normalises it and then needs `inRangeInt` to match it
+      again. Forms such as `\forall int b; b == nb - 2; …` match.
+    * After a call whose frame contains `bucketCap[*]`, KeY may not see that the field
+      `bucketCap` itself is unchanged. An explicit `bucketCap == \old(bucketCap)` postcondition
+      fixes it.
   * The work changes two existing behaviours that tests check: the pivot array now grows to
     `2n + 1` slots (it could be empty before, which broke an invariant fact), and the private
     `partition` takes the bound above the bottom bucket as a fifth argument. Tests and the
