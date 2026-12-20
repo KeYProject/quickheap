@@ -10,7 +10,7 @@
       label style={font=\small}, tick label style={font=\footnotesize},
       grid=major, major grid style={draw=black!10},
       axis line style={draw=black!50}, tick style={draw=black!50},
-      legend pos=north west, legend cell align=left, reverse legend,
+      legend pos=south east, legend cell align=left, reverse legend, clip=false,
       legend style={font=\footnotesize, draw=black!30, fill=white, fill opacity=0.9, text opacity=1},
       discard if not/.style 2 args={
         x filter/.append code={%
@@ -28,11 +28,11 @@
 
     % direct labels for the largest QuickHeap rows
     \begin{scope}[every node/.style={font=\scriptsize\ttfamily, text=black!75, inner sep=1pt}]
-      \draw[black!40] (axis cs:1153,63172) -- (axis cs:1600,30000)
+      \draw[black!40] (axis cs:1153,63172) -- (axis cs:2000,9000)
         node[below] {splitWrite};
       \draw[black!40] (axis cs:973,111510) -- (axis cs:1500,200000)
         node[above] {bump};
-      \draw[black!40] (axis cs:795,25917) -- (axis cs:620,9000)
+      \draw[black!40] (axis cs:795,25917) -- (axis cs:420,6000)
         node[below] {drainBottom};
       \draw[black!40] (axis cs:777,47861) -- (axis cs:330,19000)
         node[below left] {splitFields};
