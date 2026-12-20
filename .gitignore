@@ -38,9 +38,8 @@ verify/.sweep.csv
 verify/smtprobe/*.class
 
 # KeY patch workspace: local source checkout, not committed
-key-patch/key/
-key-patch/**/build/
-key-patch/**/.gradle/
+# KeY patch workspace (KeY sources, build trees, repro files): local only, never commit.
+key-patch/
 verify/classic.list
 
 # Copyrighted reference material (publisher PDFs, extracted text): keep locally, never commit.
