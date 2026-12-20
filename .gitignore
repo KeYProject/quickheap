@@ -41,3 +41,6 @@ key-patch/key/
 key-patch/**/build/
 key-patch/**/.gradle/
 verify/classic.list
+
+# Copyrighted reference material (publisher PDFs, extracted text): keep locally, never commit.
+references/
