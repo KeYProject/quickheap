@@ -26,7 +26,12 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # Caches the Gradle wrapper, downloaded dependencies and the local build cache (enabled in
+      # gradle.properties) between runs.
+      # Runs on main write the cache; pull requests only read it.
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - name: Tests and branch-coverage gate
         run: ./gradlew check --console=plain
