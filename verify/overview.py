@@ -4,7 +4,7 @@
 Inputs (all produced by verify/verify.sh):
   * verify/contracts.list            row name, canonical contract name, per-row settings
   * verify/proofs/.verify-summary.tsv  status and wall-clock seconds of the last gate run
-  * verify/proofs/<row>.proof        saved proofs (closed rows)
+  * verify/proofs/<row>.proof.gz     saved proofs (closed rows; plain .proof also accepted)
 
 Statistics are read from the saved proof file, so they describe the proof that closed:
   * nodes     -- proof-tree nodes, one per rule application ("One Step Simplification" counts
@@ -18,6 +18,7 @@ it depends on the machine and on how many rows ran in parallel.
 
 Usage: python3 verify/overview.py [OUTPUT.md]   (default: docs/verification/contract-overview.md)
 """
+import gzip
 import os
 import re
 import sys
@@ -70,9 +71,17 @@ def describe(contract):
 
 
 def proof_stats(path):
-    if not os.path.exists(path):
+    """Statistics of a saved proof; reads <path>.gz (as the gate stores it) or plain <path>."""
+    if os.path.exists(path + ".gz"):
+        with gzip.open(path + ".gz", "rb") as f:
+            raw = f.read()
+    elif os.path.exists(path):
+        with open(path, "rb") as f:
+            raw = f.read()
+    else:
         return None
-    text = open(path, errors="ignore").read()
+    text = raw.decode("utf-8", errors="ignore")
+    size = len(raw)  # uncompressed size, the same whether or not the file is gzipped
     nodes = len(re.findall(r'\((?:rule|builtin) "', text))
     branches = len(re.findall(r'\(branch ', text))
     return {
@@ -82,7 +91,7 @@ def proof_stats(path):
         "loops": len(re.findall(r'\(rule "loopScopeInv\w*"', text)) + text.count('(builtin "Loop Invariant"'),
         "deps": text.count('(builtin "Use Dependency Contract"'),
         "axioms": len(re.findall(r'\(rule "(?:Contract_axiom_for_|Class_invariant_axiom_for_|Partial_inv_axiom_for_|Definition_axiom_for_)', text)),
-        "size": os.path.getsize(path),
+        "size": size,
     }
 
 

@@ -95,7 +95,7 @@ drift, not a malicious replacement.
 github.com/wadoon/key-citool) is **not present in this repository** and `verify/tools/` contains
 only `key-cli/`. It was retired on 2026-11-21; statements below that cite citool-era runs are
 historical evidence, not the current toolchain. Proofs saved by key-cli
-(`verify/proofs/<theorem>.proof`: closed proofs, and partial proofs for open contracts via
+(`verify/proofs/<theorem>.proof.gz` (gzipped): closed proofs, and partial proofs for open contracts via
 `--save-partial`) can be re-checked with `key-cli replay`.
 
 ## Why the gate must be `Proof.closed()` (soundness incident, 2026-11-12)
@@ -147,7 +147,7 @@ the standing run parameters:
   the canonical file is never modified.
 - The per-contract proof-search timeout is `KEY_GUARD_S` seconds (default 120; `--timeout` wins
   over the file's `Timeout`). Expired searches are reported `timed_out` (exit 2), shown as open.
-- A proof is written to `verify/proofs/<theorem>.proof` for every row: the closed proof for a
+- A proof is written to `verify/proofs/<theorem>.proof.gz` (gzipped) for every row: the closed proof for a
   closed contract, and a partial proof (header `// KEY_PROOF_STATUS open <n>`, via `--save-partial`)
   for an open one. Stale files are removed before each run; the directory is git-ignored.
 

@@ -4,7 +4,7 @@
 Reads (all produced by verify/verify.sh):
   verify/contracts.list              row id, canonical contract name, per-row settings
   verify/proofs/.verify-summary.tsv  status and wall-clock seconds per row
-  verify/proofs/<row>.proof          saved proofs (statistics are counted in them)
+  verify/proofs/<row>.proof.gz       saved proofs, gzipped (statistics are counted in them)
 
 Writes:
   paper/generated/rows.csv           one line per row (input of the pgfplots figure)

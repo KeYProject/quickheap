@@ -16,7 +16,7 @@ The spike was a **NO-GO**; see [`RESULT.md`](RESULT.md).
 The raw KeY proof/log artifacts are committed under [`artifacts/`](artifacts/) (about 365 MB in
 the working tree; Git stores identical blobs once and compresses text in the pack):
 
-- `artifacts/final/` — the final per-row `.proof` and `.log` files, `summary.tsv`, and `main.list`.
+- `artifacts/final/` — the final per-row `.proof.gz` (gzipped proofs) and `.log` files, `summary.tsv`, and `main.list`.
 - `artifacts/logs/` — the probe and diagnostic logs/proofs, including the 600k-step runs.
 - `artifacts/diag*.txt` — diagnostic output.
 

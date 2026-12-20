@@ -16,7 +16,7 @@
 # Each KeY run gets a Java heap of KEY_XMX (default 3g) and the JVM options KEY_JAVA_OPTS
 # (default: constant identity hash, which makes the proof search deterministic).
 #
-# Saved proofs land in verify/proofs/<theorem>.proof for every row: a closed proof for a
+# Saved proofs land in verify/proofs/<theorem>.proof.gz (gzipped) for every row: a closed proof for a
 # closed contract, and a partial proof (header '// KEY_PROOF_STATUS open <n>') otherwise.
 # They are git-ignored; re-check a stored proof with `key-cli replay`.
 set -euo pipefail
@@ -132,7 +132,7 @@ prove_row() {
   fi
   PROOF="$PROOF_DIR/$theorem.proof"
   REPORT="$PROOF_DIR/.row-$theorem.txt"
-  rm -f "$PROOF"
+  rm -f "$PROOF" "$PROOF.gz"
   # KeY's proof search is not deterministic from run to run (the same contract and
   # settings can close in one JVM and stop with open goals in the next), so a row that
   # ends open or timed out is retried up to KEY_RETRIES more times. Only a run that
@@ -189,6 +189,8 @@ prove_row() {
     *) STATUS="error" ;;
   esac
   printf '%s\t%s\t%s\t%s\n' "$theorem" "$STATUS" "$SECS" "$name" > "$PROOF_DIR/.row-$theorem.tsv"
+  # Store the saved proof gzipped (proofs reach tens of MB; KeY loads .proof.gz directly).
+  [ -f "$PROOF" ] && gzip -f "$PROOF"
   rm -f "$RUNLOG"
   [ "$ROW_KEY" != "$RUN_KEY" ] && rm -f "$ROW_KEY"
   return 0
