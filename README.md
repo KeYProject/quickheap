@@ -255,10 +255,26 @@ What this means:
   and everything under them close. Open are `splitBottom`, the step that turns a partitioned
   bottom bucket into two buckets, and `drainBottom`, the loop that calls it. Until they close,
   the functional contract of `pop` is not verified end to end.
-* **Work in progress on `splitBottom`/`drainBottom` (not yet in `src`):** they are being split
-  the same way as `bump`: a part that makes room and collects facts in the old state, a small
-  state-change step, and lemmas that state each invariant part after the split in terms of the
-  old state. About 40 of these new steps and lemmas close on a working copy.
+* **Work in progress on `splitBottom`/`drainBottom` (status 2026-12-20, not yet in `src` or
+  in the gate).** On a working copy, every step under both rows closes except one:
+  * **`drainBottom` closes** (two runs, 802 s and 982 s), with class axioms switched off for the
+    row (`CLASS_AXIOM_OFF`, sound: it only withholds rules). This needed:
+    * the loop body moved into a helper `drainStep()` (closes, about 10 minutes), with its second
+      half in `drainFinish()`, and bucket growth (`makeRoom()`) kept in the loop before it;
+    * the four "old array or fresh" frame clauses grouped by allocation into two (the three
+      bucket arrays always grow together), which cuts the prover's case splits from 16 to 4;
+    * a lemma `basics()` that states the bookkeeping facts the loop invariant needs as plain
+      atoms;
+    * small helpers whose contracts say that each new array differs from the heap's arrays.
+  * **`splitBottom` closes on top of `splitSet`, and `splitSet` closes** (two runs, about
+    400 s each) on top of its write step `splitWrite`. **`splitWrite` is the one open step**: it
+    writes the split into the arena, updates the bookkeeping and re-establishes the invariant.
+    The best run (2M steps, 90 minutes) ends with 8 open goals, all at one call after the arena
+    write. The next step is to split it into an arena half and a bookkeeping half.
+  * The work changes two existing behaviours that tests check: the pivot array now grows to
+    `2n + 1` slots (it could be empty before, which broke an invariant fact), and the private
+    `partition` takes the bound above the bottom bucket as a fifth argument. Tests and the
+    branch-coverage gate pass on the working copy with the matching test updates.
 * **Lessons from the `pop` chain:**
   * KeY's quantifier heuristics do not instantiate a quantifier whose bound variable sits inside
     a sum in the trigger (`elems[off[b] + i]`), because normalisation reorders the ground term.
@@ -270,6 +286,13 @@ What this means:
     `dec`/`inc` with exact contracts avoid that.
   * Ghost locals of type `\bigint` crash this KeY build (`ClassCastException`); ghost `\seq`
     locals work.
+  * This KeY build does not know that the elements of an `int[]` lie in the 32-bit range: it
+    cannot prove `a[i] <= Integer.MAX_VALUE`. The value returned by an `int` method does carry
+    that range, so the working copy reads the bottom bucket through a one-line method (`dataAt`).
+  * On 2026-12-19 every running KeY JVM on the build machine crashed at once with `SIGBUS` in
+    the JVM's performance counters, which are memory-mapped from `/tmp/hsperfdata_<user>`; that
+    directory had been emptied, most likely by a `/tmp` cleanup. Running KeY with
+    `-XX:-UsePerfData` avoids the mapping.
 * **Techniques that made the other rows close:**
   * per-row strategy settings, especially `NON_LIN_ARITH_NONE` (some rows close only with it,
     others only without it);
