@@ -1,0 +1,114 @@
+# The KeY proof gate: every row of verify/contracts.list is proved from scratch and must be
+# reported closed by KeY (Proof.closed()). Runs on every push to main and on every pull request.
+#
+# The full gate is about 4 hours of compute, so it runs as SHARDS parallel jobs. verify/shard.py
+# balances the rows by their runtime in the last gate run (verify/row-times.tsv). Each job proves
+# its rows one at a time (KEY_JOBS=1): a hosted runner has 4 cores and 16 GB of RAM, and per-row
+# heaps are capped at 12 GB (KEY_XMX_MAX). Proof search is deterministic (constant identity hash,
+# the verify.sh default). The final `gate` job fails unless every shard closed all of its rows.
+name: verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  SHARDS: 12
+
+jobs:
+  prove:
+    name: prove (shard ${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        # 0 .. SHARDS-1; keep in step with env.SHARDS
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up SMT solvers (Z3, cvc5)
+        uses: KeYProject/setup-smt@v0.3.1
+
+      - name: Select this shard's rows
+        run: |
+          python3 verify/shard.py --plan "$SHARDS"
+          python3 verify/shard.py "${{ matrix.shard }}" "$SHARDS" shard.list
+          echo "rows in this shard: $(grep -vc '^#' shard.list)"
+
+      - name: Prove
+        env:
+          KEY_LIST: shard.list
+          KEY_JOBS: '1'
+          KEY_MAX_STEPS: '150000'
+          KEY_GUARD_S: '3600'
+          KEY_XMX: '6g'
+          KEY_XMX_MAX: '12g'
+        run: bash verify/verify.sh
+
+      - name: Keep the shard summary
+        if: always()
+        run: cp verify/proofs/.verify-summary.tsv "verify/proofs/summary-shard-${{ matrix.shard }}.tsv" || true
+
+      - name: Upload proofs and summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: proofs-shard-${{ matrix.shard }}
+          path: |
+            verify/proofs/*.proof.gz
+            verify/proofs/summary-shard-*.tsv
+          retention-days: 14
+
+  gate:
+    name: gate (all shards)
+    needs: prove
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Collect the shards
+        uses: actions/download-artifact@v4
+        with:
+          pattern: proofs-shard-*
+          merge-multiple: true
+          path: verify/proofs
+
+      - name: Combined summary and contract overview
+        run: |
+          cat verify/proofs/summary-shard-*.tsv > verify/proofs/.verify-summary.tsv || true
+          total=$(grep -vc '^#' verify/contracts.list)
+          closed=$(awk -F'\t' '$2 == "closed"' verify/proofs/.verify-summary.tsv | wc -l)
+          echo "VERIFICATION SUMMARY: $closed of $total rows closed"
+          awk -F'\t' '$2 != "closed" {print "  not closed: " $1 " (" $2 ")"}' verify/proofs/.verify-summary.tsv
+          python3 verify/overview.py contract-overview.md
+          {
+            echo "## Proof gate: $closed of $total rows closed"
+            echo
+            awk -F'\t' '$2 != "closed" {print "- not closed: `" $1 "` (" $2 ")"}' verify/proofs/.verify-summary.tsv
+          } >> "$GITHUB_STEP_SUMMARY"
+          test "$closed" -eq "$total"
+
+      - name: Upload the contract overview
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: contract-overview
+          path: contract-overview.md
+          retention-days: 14

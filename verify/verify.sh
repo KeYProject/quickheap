@@ -80,6 +80,7 @@ PY
 JOBS="${KEY_JOBS:-$(nproc 2>/dev/null || echo 1)}"
 RETRIES="${KEY_RETRIES:-2}"
 XMX="${KEY_XMX:-3g}"
+# KEY_XMX_MAX (optional) caps per-row XMX= overrides, e.g. on CI runners with 16 GB of RAM.
 # KeY's automatic proof search depends on iteration order over identity-hashed collections,
 # so with the JVM's default (per-run random) identity hashes the same row can close in one run
 # and stay open in the next. A constant identity hash makes the search order, and therefore the
@@ -93,6 +94,9 @@ if [ "${KEY_JAVA_OPTS+set}" = set ]; then
 else
   JAVA_OPTS="-XX:+UnlockExperimentalVMOptions -XX:hashCode=2 -XX:-UsePerfData"
 fi
+
+# Heap size such as 6g or 512m in MB (for the KEY_XMX_MAX cap).
+to_mb() { case "$1" in *g) echo $(( ${1%g} * 1024 ));; *m) echo "${1%m}";; *) echo "$1";; esac; }
 
 # Prove one row; writes "<theorem>\t<status>\t<secs>\t<name>" to $PROOF_DIR/.row-<theorem>.tsv
 # and a human-readable report to $PROOF_DIR/.row-<theorem>.txt (printed in list order later).
@@ -115,9 +119,12 @@ prove_row() {
         sed -i "s/\"MaximumNumberOfAutomaticApplications\" : [0-9]*/\"MaximumNumberOfAutomaticApplications\" : $v/" "$ROW_KEY"
         continue
       fi
-      # XMX=<size> raises this row's JVM heap (e.g. XMX=16g).
+      # XMX=<size> raises this row's JVM heap (e.g. XMX=16g); KEY_XMX_MAX caps it (CI runners).
       if [[ "$k" == XMX && "$v" =~ ^[0-9]+[gm]$ ]]; then
         ROW_XMX="$v"
+        if [ -n "${KEY_XMX_MAX:-}" ] && [ "$(to_mb "$ROW_XMX")" -gt "$(to_mb "$KEY_XMX_MAX")" ]; then
+          ROW_XMX="$KEY_XMX_MAX"
+        fi
         continue
       fi
       if ! [[ "$k" =~ ^[A-Z0-9_]*OPTIONS_KEY[0-9]*$ && "$v" =~ ^[A-Z0-9_]+$ ]] \

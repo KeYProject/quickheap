@@ -72,10 +72,15 @@ and `lens[]` split it into `nb = np + 1` buckets, separated by a non-increasing 
 The build uses **JUnit 6.1.3** and **JaCoCo 0.8.12**. `./gradlew check` enforces 100% branch
 coverage of the production code (no exclusions, threshold `COVEREDRATIO = 1.0` for `BRANCH`).
 
-CI (`.gitlab-ci.yml`) runs three jobs:
-- `test`: `./gradlew check`, **blocking**.
-- `verify-classic`: the KeY gate over the `classic-*` rows, **blocking** (all closed).
-- `verify`: the full gate, including the open `QuickHeap` rows, **non-blocking**.
+CI runs on GitHub Actions on every push to `main` and on every pull request:
+- [`test`](.github/workflows/test.yml): `./gradlew check` (tests and the 100% branch-coverage
+  gate).
+- [`verify`](.github/workflows/verify.yml): the full KeY proof gate. Its 232 rows (about 4 hours
+  of compute) are split into 12 parallel jobs, balanced by each row's runtime in the last gate run
+  (`verify/shard.py`, `verify/row-times.tsv`). Each job proves its rows one at a time, with the SMT
+  solvers set up by [`KeYProject/setup-smt`](https://github.com/KeYProject/setup-smt) and per-row
+  heaps capped at 12 GB (`KEY_XMX_MAX`) to fit the 16 GB runners. The final `gate` job fails
+  unless every row closed, and uploads the combined `contract-overview.md`.
 
 ## Verification
 
@@ -86,9 +91,11 @@ load file [`verify/project.key`](verify/project.key).
 
 ```bash
 bash verify/verify.sh                       # full matrix, 150k steps / 300 s per row (defaults)
-KEY_GUARD_S=1800 KEY_XMX=6g bash verify/verify.sh # what CI runs for the full matrix
+KEY_GUARD_S=1800 KEY_XMX=6g bash verify/verify.sh # full matrix with the limits of the last full run
 grep -E '^#|ClassicQuickHeap' verify/contracts.list > /tmp/classic.list
-KEY_LIST=/tmp/classic.list bash verify/verify.sh   # ClassicQuickHeap rows only: exits 0
+KEY_LIST=/tmp/classic.list bash verify/verify.sh   # ClassicQuickHeap rows only
+python3 verify/shard.py 3 12 /tmp/s.list           # shard 3 of 12, as one CI job proves it
+KEY_LIST=/tmp/s.list KEY_JOBS=1 KEY_GUARD_S=3600 KEY_XMX=6g KEY_XMX_MAX=12g bash verify/verify.sh
 ```
 
 Rows run in parallel (`KEY_JOBS`, default `nproc`). Each KeY run gets its own `java.io.tmpdir`
