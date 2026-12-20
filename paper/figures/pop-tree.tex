@@ -1,0 +1,80 @@
+% Call tree of QuickHeap.pop (the proof decomposition). Every box is a gate row with its own
+% contract; numbers are the row's runtime in the full gate run (seconds).
+% Solid: changes the state; dashed: no state change (assignable \strictly_nothing: lemma or
+% query); a circular arrow marks a method with a loop.
+\begin{tikzpicture}[
+    font=\footnotesize,
+    tn/.style={anchor=west,draw,rounded corners=1.5pt,inner xsep=2.5pt,inner ysep=1.6pt,
+               fill=black!3,minimum height=0.36cm},
+    lem/.style={tn,dashed,draw=black!45,fill=white,text=black!75},
+    edge/.style={draw=black!45,line width=0.5pt},
+  ]
+  \def\ind{0.42}\def\rowh{0.46}
+  % \T{id}{parent}{level}{row}{text}{style}; \xo is the column offset
+  \newcommand{\T}[6]{%
+    \node[#6] (#1) at ({#3*\ind+\xo},{-#4*\rowh}) {#5};
+    \draw[edge] ($(#2.south west)+(0.16,0)$) |- (#1.west);}
+  \newcommand{\s}[1]{\,{\scriptsize\textcolor{black!55}{#1\,s}}}
+  \newcommand{\hs}[1]{\,{\scriptsize\textbf{\textcolor{qorange!85!black}{#1\,s}}}}
+  \newcommand{\lp}{\,$\circlearrowleft$}
+  \newcommand{\m}[1]{\texttt{#1}}
+
+  % ---------------- left column ----------------
+  \def\xo{0}
+  \node[tn] (pop) at (0,0) {\m{pop}\s{10}};
+  \T{db}{pop}{1}{1}{\m{drainBottom}\lp\hs{795}}{tn}
+  \T{bas}{db}{2}{2}{\m{basics}}{lem}
+  \T{mr}{db}{2}{3}{\m{makeRoom}\s{7}}{tn}
+  \T{er}{mr}{3}{4}{\m{ensureRoom}\s{13}}{tn}
+  \T{gbi}{er}{4}{5}{\m{growBucketsInv}\s{149}}{tn}
+  \T{gpi}{er}{4}{6}{\m{growPivotsInv}\s{83}}{tn}
+  \T{ds}{db}{2}{7}{\m{drainStep}\hs{678}}{tn}
+  \T{dsl}{ds}{3}{8}{\m{invParts}, \m{bottomShape}, \m{bottomSlice}, \m{bottomHi}}{lem}
+  \T{ri}{ds}{3}{9}{\m{randomIndex}\s{3}}{tn}
+  \T{dq}{ds}{3}{10}{\m{dataAt}, \m{hiBound}}{lem}
+  \T{cb}{ds}{3}{11}{\m{copyBottom}\lp\s{22}, \m{newMoved}}{tn}
+  \T{pa}{ds}{3}{12}{\m{partition}\lp\s{166}}{tn}
+  \T{df}{ds}{3}{13}{\m{drainFinish}\s{111}}{tn}
+  \T{rp}{df}{4}{14}{\m{removePivot}\s{27}}{tn}
+  \T{rf}{rp}{5}{15}{\m{removeFacts}, \m{dec}}{lem}
+  \T{rt}{rp}{5}{16}{\m{removeTail}\s{47}}{tn}
+  \T{ra}{rt}{6}{17}{\m{removeAt}\hs{334}}{tn}
+  \T{ral}{ra}{7}{18}{\m{bottomShift}, \m{belowBottom}, \m{sepBottom}}{lem}
+  \T{sd}{ra}{7}{19}{\m{shiftDown}\lp\s{14}}{tn}
+  \T{sbref}{df}{4}{20}{\m{splitBottom}\s{24}\enspace$\rightarrow$ right}{tn}
+  \T{pt}{db}{2}{21}{\m{permTrans}}{lem}
+  \T{tm}{db}{2}{22}{\m{takeMin}\s{2}}{tn}
+  \T{tl}{tm}{3}{23}{\m{takeLast}\s{32}}{tn}
+  \T{tll}{tl}{4}{24}{\m{bottomKey}, \m{takeAll}, \m{dropOff}, \m{dec}}{lem}
+  \T{dbt}{tl}{4}{25}{\m{dropBottom}\s{64}}{tn}
+
+  % ---------------- right column ----------------
+  \def\xo{7.2}
+  \node[tn] (sb) at (\xo,0) {\m{splitBottom}\s{24}};
+  \T{sp}{sb}{1}{1}{\m{splitPrep}\s{71}}{lem}
+  \T{spl}{sp}{2}{2}{\m{splitOff}, \m{splitBelow}\s{34}, \m{splitFloor}}{lem}
+  \T{ss}{sb}{1}{3}{\m{splitSet}\hs{439}}{tn}
+  \T{ssl}{ss}{2}{4}{\m{lenFacts}, \m{topPre}}{lem}
+  \T{sg}{ss}{2}{5}{\m{splitGhost}\s{152}}{tn}
+  \T{slo}{ss}{2}{6}{\m{splitLow}\hs{580}, \m{lowIdx}}{lem}
+  \T{sw}{ss}{2}{7}{\m{splitWrite}\hs{1153}}{tn}
+  \T{sa}{sw}{3}{8}{\m{splitArena}\s{127}}{tn}
+  \T{sal}{sa}{4}{9}{\m{castKM}, \m{splitTopSeq}}{lem}
+  \T{ws}{sa}{4}{10}{\m{writeSplit}\lp\s{12}}{tn}
+  \T{sdt}{sa}{4}{11}{\m{splitData}}{lem}
+  \T{al}{sw}{3}{12}{\m{arenaLen}}{lem}
+  \T{sf}{sw}{3}{13}{\m{splitFields}\hs{777}}{tn}
+  \T{post}{sw}{3}{14}{\m{shapePost}\s{42}, \m{offsPost}}{lem}
+  \T{postb}{sw}{3}{15}{\m{coupledPost}, \m{rangedPost}, \m{floorsPost}}{lem}
+  \T{ib}{sw}{3}{16}{\m{invBack}}{lem}
+
+  % ---------------- legend ----------------
+  \node[anchor=north west,draw=black!30,rounded corners=2pt,inner sep=4pt,font=\scriptsize,align=left]
+    at (\xo,{-20.4*\rowh}) {%
+    \tikz[baseline=-0.6ex]\node[tn,font=\scriptsize,minimum height=0pt,anchor=center]{\m{m}};\ changes the state\\[3pt]
+    \tikz[baseline=-0.6ex]\node[lem,font=\scriptsize,minimum height=0pt,anchor=center]{\m{m}};\ no state change (lemma or query:\\
+      \hspace*{2.2em}\texttt{assignable \textbackslash strictly\_nothing})\\[3pt]
+    $\circlearrowleft$\enspace method contains a loop\\[1pt]
+    \textcolor{black!55}{$n$\,s}\enspace runtime of the gate row;
+    \textbf{\textcolor{qorange!85!black}{bold}}: $\ge 300$\,s};
+\end{tikzpicture}

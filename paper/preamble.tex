@@ -1,0 +1,92 @@
+% Shared preamble of quickheap-key.tex: packages, colours, TikZ styles, listings style, macros.
+% The LIPIcs class already loads xcolor, graphicx, listings, amsmath, hyperref and cleveref.
+
+\usepackage{xspace}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tikz}
+\usetikzlibrary{decorations.pathreplacing,arrows.meta,positioning,calc,patterns,fit,shapes.misc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+% ---- colours (categorical slots of a colour-blind-checked default palette) ----
+\definecolor{qblue}{HTML}{257DE0}
+\definecolor{qorange}{HTML}{F47230}
+\definecolor{qaqua}{HTML}{00B894}
+\definecolor{qviolet}{HTML}{6A4CE2}
+
+% ---- TikZ styles shared by the array figures ----
+\tikzset{
+  qcell/.style={draw, minimum width=0.62cm, minimum height=0.62cm, inner sep=0pt,
+                font=\small\ttfamily, anchor=center},
+  piv/.style={fill=black!15, very thick},
+  dead/.style={fill=black!5, text=black!40, draw=black!40},
+  free/.style={dashed, draw=black!50},
+  bA/.style={fill=qblue!18},
+  bB/.style={fill=qorange!20},
+  bC/.style={fill=qaqua!20},
+  bD/.style={fill=qviolet!18},
+  fA/.style={dashed, draw=qblue!80!black},
+  fB/.style={dashed, draw=qorange!80!black},
+  fC/.style={dashed, draw=qaqua!80!black},
+  gap/.style={pattern=north east lines, pattern color=black!25, draw=black!40},
+  couple/.style={-{Stealth[length=5pt]}, thick, black!55},
+}
+
+% ---- listings: Java with JML annotations ----
+\lstdefinelanguage{JML}[]{Java}{
+  morekeywords=[2]{requires,ensures,assignable,accessible,signals,signals_only,invariant,
+    loop_invariant,decreases,normal_behavior,exceptional_behavior,model_behavior,also,
+    ghost,model,helper,pure,spec_public,set,assert,instance},
+  morekeywords=[3]{\\old,\\result,\\forall,\\exists,\\seq,\\bigint,\\fresh,\\nothing,
+    \\strictly_nothing,\\invariant_for,\\inv,\\seq_empty,\\seq_singleton,\\seq_concat,
+    \\seq_def,\\dl_seqPerm,\\dl_seqSwap,\\dl_seqSub,\\sum},
+  alsoletter={\\},
+  deletecomment=[l]{//},
+  deletecomment=[s]{/*}{*/},
+}
+\lstdefinestyle{jml}{
+  language=JML,
+  basicstyle=\footnotesize\ttfamily,
+  keywordstyle=\bfseries,
+  keywordstyle={[2]\bfseries\color{qblue!70!black}},
+  keywordstyle={[3]\color{qorange!75!black}},
+  commentstyle=\itshape\color{black!55},
+  morecomment=[s][\itshape\color{black!55}]{/**}{*/},
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  upquote=true,
+  breaklines=true,
+  breakatwhitespace=true,
+  breakindent=2em,
+  backgroundcolor=\color{black!3},
+  frame=tb,
+  framerule=0.4pt,
+  rulecolor=\color{black!30},
+  xleftmargin=0.5em,
+  framexleftmargin=0.5em,
+  aboveskip=0.8\baselineskip,
+  belowskip=0.6\baselineskip,
+  escapeinside={(*}{*)},
+  literate={<==>}{{$\Leftrightarrow$}}3 {==>}{{$\Rightarrow$}}2 {<=}{{$\le$}}1 {>=}{{$\ge$}}1
+           {!=}{{$\ne$}}1,
+}
+% Java/JML comments: in JML the annotations themselves are comments, so line comments are not
+% styled as comments (they would grey out every //@ annotation).
+\lstset{style=jml}
+\newcommand{\code}{\lstinline[style=jml,basicstyle=\small\ttfamily]}
+
+% ---- names ----
+\newcommand{\KeY}{KeY\xspace}
+\newcommand{\JML}{JML\xspace}
+\newcommand{\Java}{Java\xspace}
+
+% Rows of a table read from a file: the TeX primitive \input is expandable, so it also works
+% where LaTeX's \input does not, e.g. right after \endlastfoot in a longtable.
+\makeatletter
+\newcommand{\inputrows}[1]{\@@input #1 }
+\makeatother
+
+% Inline code cannot be hyphenated; let TeX stretch lines instead of overflowing them.
+\setlength{\emergencystretch}{3em}

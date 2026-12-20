@@ -1,0 +1,43 @@
+% QuickHeap: the flat bucket arena, its bookkeeping arrays, and the ghost view elems/off.
+\begin{tikzpicture}[x=0.62cm,y=1cm,font=\small]
+  % ---- arena bucketData[0..16) ----
+  \node[anchor=east,font=\small\ttfamily] at (-0.7,0) {bucketData};
+  \foreach \i in {0,...,15} { \node[font=\scriptsize\ttfamily,text=black!60] at (\i,0.5) {\i}; }
+  \foreach \i/\v/\s in {0/12/bA,1/9/bA,2/15/bA,3/{}/fA,
+                        4/7/bB,5/4/bB,6/8/bB,7/5/bB,
+                        8/3/bC,9/1/bC,10/4/bC,11/{}/fC,12/{}/fC,13/{}/fC,
+                        14/{}/gap,15/{}/gap} {
+    \node[qcell,\s] at (\i,0) {\v};
+  }
+  \draw[decorate,decoration={brace,amplitude=4pt}] (-0.4,0.8) -- (3.4,0.8)
+    node[midway,above=4pt,font=\scriptsize,align=center] {bucket 0\\keys $\ge 9$};
+  \draw[decorate,decoration={brace,amplitude=4pt}] (3.6,0.8) -- (7.4,0.8)
+    node[midway,above=4pt,font=\scriptsize,align=center] {bucket 1\\$4 \le$ keys $\le 9$};
+  \draw[decorate,decoration={brace,amplitude=4pt}] (7.6,0.8) -- (13.4,0.8)
+    node[midway,above=4pt,font=\scriptsize,align=center] {bucket 2 (bottom)\\keys $\le 4$};
+  \node[font=\scriptsize,text=black!60] at (14.5,-0.55) {unused};
+
+  % ---- bookkeeping ----
+  \node[anchor=west,font=\scriptsize\ttfamily,align=left] at (-0.4,-4.05) {%
+    bucketStart = [0, 4, 8]\quad bucketCap = [4, 4, 6]\quad lens = [3, 4, 3]\\[1pt]
+    pivots = [9, 4]\quad np = 2\quad nb = 3\quad size\_ = 10};
+
+  % ---- ghost view ----
+  \node[anchor=east,font=\small\ttfamily] at (-0.7,-2.8) {elems};
+  \foreach \i/\v/\s in {0/12/bA,1/9/bA,2/15/bA,3/7/bB,4/4/bB,5/8/bB,6/5/bB,7/3/bC,8/1/bC,9/4/bC} {
+    \node[qcell,\s] at (\i,-2.8) {\v};
+    \node[font=\scriptsize\ttfamily,text=black!60] at (\i,-3.3) {\i};
+  }
+  \foreach \k/\x in {0/-0.5,1/2.5,2/6.5,3/9.5} {
+    \draw[thick] (\x,-2.45) -- (\x,-3.15);
+    \node[font=\scriptsize\ttfamily,above] at (\x,-2.45) {off[\k]};
+  }
+  \node[anchor=west,font=\scriptsize\ttfamily] at (10.2,-2.8) {off = $\langle$0, 3, 7, 10$\rangle$};
+
+  % ---- coupling arrows: bucket b's live prefix is elems[off[b] .. off[b+1]) ----
+  \draw[couple] (1,-0.35) .. controls (1,-1.6) and (1,-1.9) .. (1,-2.45);
+  \draw[couple] (5.5,-0.35) .. controls (5.5,-1.7) and (4.5,-1.9) .. (4.5,-2.45);
+  \draw[couple] (9,-0.35) .. controls (9,-1.7) and (8,-1.9) .. (8,-2.45);
+  \node[font=\scriptsize,anchor=west,align=left,text=black!70] at (10.6,-1.5)
+    {\texttt{coupled()}:\\\texttt{bucketData[bucketStart[b]+i]}\\\hspace*{1em}\texttt{== elems[off[b]+i]}};
+\end{tikzpicture}

@@ -1,0 +1,43 @@
+% Proof size against runtime, one mark per gate row (data: generated/rows.csv, written by
+% gen-data.py from the last gate run; rows faster than 1 s are plotted at 1 s).
+\begin{tikzpicture}
+  \begin{axis}[
+      width=0.8\linewidth, height=6.4cm,
+      xmode=log, ymode=log,
+      xmin=0.7, xmax=3000, ymin=2, ymax=4e5,
+      xlabel={runtime of the gate row (s)},
+      ylabel={proof nodes},
+      label style={font=\small}, tick label style={font=\footnotesize},
+      grid=major, major grid style={draw=black!10},
+      axis line style={draw=black!50}, tick style={draw=black!50},
+      legend pos=north west, legend cell align=left, reverse legend,
+      legend style={font=\footnotesize, draw=black!30, fill=white, fill opacity=0.9, text opacity=1},
+      discard if not/.style 2 args={
+        x filter/.append code={%
+          \edef\qha{\thisrow{#1}}\edef\qhb{#2}%
+          \ifx\qha\qhb\else\def\pgfmathresult{inf}\fi}},
+    ]
+    \addplot[only marks, mark=triangle*, mark size=2pt, draw=qorange!80!black, fill=qorange,
+             fill opacity=0.5, draw opacity=0.9, discard if not={cls}{QuickHeap}]
+      table[col sep=comma, x=secs, y=nodes] {generated/rows.csv};
+    \addlegendentry{\texttt{QuickHeap} (208 rows)}
+    \addplot[only marks, mark=*, mark size=1.6pt, draw=qblue!80!black, fill=qblue,
+             fill opacity=0.55, draw opacity=0.9, discard if not={cls}{ClassicQuickHeap}]
+      table[col sep=comma, x=secs, y=nodes] {generated/rows.csv};
+    \addlegendentry{\texttt{ClassicQuickHeap} (24 rows)}
+
+    % direct labels for the largest QuickHeap rows
+    \begin{scope}[every node/.style={font=\scriptsize\ttfamily, text=black!75, inner sep=1pt}]
+      \draw[black!40] (axis cs:1153,63172) -- (axis cs:1600,30000)
+        node[below] {splitWrite};
+      \draw[black!40] (axis cs:973,111510) -- (axis cs:1500,200000)
+        node[above] {bump};
+      \draw[black!40] (axis cs:795,25917) -- (axis cs:620,9000)
+        node[below] {drainBottom};
+      \draw[black!40] (axis cs:777,47861) -- (axis cs:330,19000)
+        node[below left] {splitFields};
+      \draw[black!40] (axis cs:380,119551) -- (axis cs:200,220000)
+        node[left] {layout};
+    \end{scope}
+  \end{axis}
+\end{tikzpicture}

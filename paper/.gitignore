@@ -1,0 +1,78 @@
+# --- LaTeX build directories ---
+build/
+out/
+_build/
+
+# --- LaTeX auxiliary files ---
+*.aux
+*.auxlock
+*.bbl
+*.bcf
+*.blg
+*.brf
+*.fdb_latexmk
+*.fls
+*.idx
+*.ilg
+*.ind
+*.lof
+*.log
+*.loa
+*.lol
+*.lot
+*.nav
+*.out
+*.run.xml
+*.snm
+*.spl
+*.synctex
+*.synctex.gz
+*.synctex(busy)
+*.thm
+*.toc
+*.vrb
+*.vtc
+*-blx.bib
+*.xmpdata
+*.xmpi
+
+# --- LaTeX outputs ---
+*.dvi
+*.xdv
+*.ps
+*.pdf
+# ...except the PDF graphics that the LIPIcs class needs
+!lipics-logo-bw.pdf
+!cc-by.pdf
+!orcid.pdf
+
+# --- TikZ / pgfplots externalization ---
+*.figlist
+*.makefile
+*.md5
+*.dpth
+*-figure[0-9]*.*
+tikzexternal/
+
+# --- minted / svg ---
+_minted*/
+*.pyg
+svg-inkscape/
+
+# --- Python (gen-data.py) ---
+__pycache__/
+*.pyc
+
+# --- editors and OS ---
+*~
+*.swp
+*.swo
+.*.swp
+\#*\#
+.\#*
+.DS_Store
+.vscode/
+.idea/
+*.bak
+*.sav
+*.backup

@@ -1,0 +1,1158 @@
+% Verifying QuickHeaps in Java with JML and KeY -- a case study.
+% Build: see README.md (pdflatex + bibtex, or latexmk -pdf).
+\documentclass[a4paper,UKenglish,cleveref,autoref,thm-restate]{lipics-v2021}
+
+\input{preamble}
+\input{generated/stats}
+
+\title{Verifying QuickHeaps in Java: A Case Study in Deductive Verification with JML and \KeY}
+\titlerunning{Verifying QuickHeaps in Java with JML and \KeY}
+
+\author{Anonymous Author(s)}{Anonymous Institution}{}{}{}
+\authorrunning{Anonymous Author(s)}
+\Copyright{Anonymous Author(s)}
+
+\ccsdesc[500]{Software and its engineering~Formal software verification}
+\ccsdesc[300]{Theory of computation~Program verification}
+\ccsdesc[300]{Theory of computation~Data structures design and analysis}
+
+\keywords{deductive verification, KeY, JML, priority queue, QuickHeap, case study}
+
+\category{}
+\relatedversion{}
+\supplement{The annotated sources, the proof gate with its per-row settings, and the scripts that produce the statistics are in the accompanying repository.}
+
+\nolinenumbers
+\hideLIPIcs
+
+\EventEditors{}
+\EventNoEds{0}
+\EventLongTitle{}
+\EventShortTitle{}
+\EventAcronym{}
+\EventYear{2026}
+\EventDate{}
+\EventLocation{}
+\EventLogo{}
+\SeriesVolume{}
+\ArticleNo{}
+
+\begin{document}
+
+\maketitle
+
+% ---------------------------------------------------------------------------------------------
+\begin{abstract}
+  A QuickHeap is a priority queue built on incremental quicksort: \texttt{pop} partitions only
+  the part of the data that may hold the minimum, and it keeps the pivots for later operations.
+  We report on the deductive verification of two QuickHeap implementations in \Java with the
+  \KeY theorem prover. The first, \texttt{ClassicQuickHeap}, follows the original design of
+  Navarro and Paredes: one array, a stack of pivot positions, and in-place partitioning. The
+  second, \texttt{QuickHeap}, follows the scalar layout of the recent SimdQuickHeap: the pivots
+  are kept in their own array, and the elements in buckets inside one flat arena. For both
+  classes, the contents are specified as a ghost sequence, and we prove the functional contracts
+  of \texttt{push} and \texttt{pop}: \texttt{push} adds exactly the new key, and \texttt{pop}
+  removes exactly one occurrence of a minimum and returns it; \texttt{pop} on an empty heap
+  throws an exception and changes nothing. The proofs use \Java's integer semantics, overflow
+  included, and only \KeY's standard rule base: no user-defined rules, axioms, or assumptions.
+  All \statAllRows{} proof obligations (\statClassicRows{} for \texttt{ClassicQuickHeap},
+  \statSimdRows{} for \texttt{QuickHeap}) are closed by an automated gate that re-proves every
+  obligation from scratch. We describe the specification and how the proofs are split into
+  small, automatically provable obligations. We also report what we learnt: how the syntactic
+  shape of a formula decides whether \KeY's automation finds a proof, why the proof search had
+  to be made deterministic, and two incidents in which the verification pipeline reported
+  proofs that did not exist.
+\end{abstract}
+
+% ---------------------------------------------------------------------------------------------
+\section{Introduction}
+\label{sec:intro}
+
+\subsection{Motivation}
+Priority queues are among the most widely used data structures. Most verified priority queues
+are binary heaps or functional heaps (leftist, skew, pairing, or binomial heaps). Their
+invariants are local: a node is not larger than its children. The QuickHeap of Navarro and
+Paredes~\cite{NavarroParedes2010} is different. It is built on \emph{incremental
+quicksort}~\cite{ParedesNavarro2006}: to find the minimum, \code|pop| partitions only the segment
+that may contain it. It keeps the pivots of earlier partitions, so later operations reuse that
+work. The data structure is a single array plus a stack of pivots. It has an expected amortised
+cost of $O(\log m)$ per operation and good cache behaviour. Breitling, Groot Koerkamp and
+Williams recently revisited the design for modern
+hardware~\cite{BreitlingGrootKoerkampWilliams2026}. Their SimdQuickHeap keeps the pivots in a
+separate array and the elements in one buffer per \emph{bucket}, where a bucket holds the keys
+between two consecutive pivots.
+
+The invariant of a QuickHeap is global. Every pivot separates \emph{all} live elements, and the
+order of the pivots, the positions of the buckets, and the bounds of every element depend on
+each other. \code|pop| restructures the data in place, possibly over many rounds. In the original
+layout, \code|push| moves the new element past several pivots. In the SimdQuickHeap layout, it
+finds a bucket by binary search and may have to rebuild the whole arena. The code is short, but
+its correctness argument combines array manipulation, a multiset view, quantified ordering facts,
+and integer arithmetic. This makes the QuickHeap an interesting target for deductive
+verification.
+
+We verify two QuickHeap implementations over primitive \code|int| keys in \Java. They are
+specified in the \Java Modeling Language (\JML)~\cite{LeavensBakerRuby2006} and proved with the
+\KeY system~\cite{KeYBook2016}. \Java and \KeY give us the real semantics of the language,
+including integer overflow. Our goal is full functional correctness of the public operations, with
+a proof that anyone can re-run mechanically.
+
+\subsection{Contributions}
+\begin{itemize}
+  \item \textbf{Two verified QuickHeaps.} We present two QuickHeap implementations with
+    machine-checked proofs, which are to our knowledge the first: \code|ClassicQuickHeap| in the
+    original layout of Navarro and Paredes, and \code|QuickHeap| in the scalar SimdQuickHeap
+    layout. For both, we prove that \code|push| adds exactly the given key, that \code|pop|
+    removes exactly one occurrence of a minimum and returns it, and that \code|pop| on an empty
+    heap throws an exception without changing the state.
+  \item \textbf{A shared specification.} Both layouts are specified over a ghost sequence with
+    permutation-based contracts; the public contracts of the two classes are the same.
+  \item \textbf{A proof decomposition for global invariants.} The class invariant is split into
+    named model predicates that the proofs treat as opaque atoms. Together with the pattern
+    ``lemma part in the old state plus a small state-change step'', this lets \KeY's automatic
+    search close every one of the \statAllRows{} obligations.
+  \item \textbf{A sound, reproducible proof gate.} Every obligation closes with \KeY's standard
+    rule base and \Java integer semantics including overflow. No user-defined rules, axioms, or
+    \code|assume| statements are used. A script re-proves every obligation from scratch, accepts
+    a proof only if \KeY itself reports it closed, and makes the proof search deterministic with
+    a constant identity hash.
+  \item \textbf{Proof-engineering lessons.} We report concrete, reproducible observations about
+    the automation of a modern verifier:
+    \begin{itemize}
+      \item quantifier triggers that fail on sum indices;
+      \item self-referential equations;
+      \item integer ranges that the prover does not know;
+      \item model predicates that must stay folded;
+      \item nondeterministic proof search caused by identity hashing;
+      \item two soundness incidents in the verification pipeline.
+    \end{itemize}
+  \item \textbf{Data.} For every obligation we report the runtime, proof size, branches, contract
+    applications, and strategy settings (\cref{app:table}).
+\end{itemize}
+
+\subsection{Outline}
+\Cref{sec:prelim} introduces \JML and \KeY. \Cref{sec:quickheap} explains QuickHeaps and our two
+layouts. \Cref{sec:spec} presents the specification. \Cref{sec:verif} presents the verification,
+its techniques, and its results. \Cref{sec:related} discusses related work, and
+\cref{sec:concl} concludes. \Cref{app:table} lists every proof obligation with its statistics.
+
+% ---------------------------------------------------------------------------------------------
+\section{Preliminaries}
+\label{sec:prelim}
+
+\subsection{The Java Modeling Language}
+\label{sec:prelim:jml}
+\JML~\cite{LeavensBakerRuby2006} annotates \Java code with specifications. They are written in
+special comments that start with \code|//@| or \code|/*@|. We use the following parts of the
+language.
+
+\subparagraph*{Method contracts.}
+\begin{itemize}
+  \item A \code|normal_behavior| case says: if the method is called in a state that satisfies its
+    \code|requires| clauses, it terminates normally in a state that satisfies its \code|ensures|
+    clauses. \code|\old(e)| refers to the pre-state and \code|\result| to the return value.
+  \item An \code|exceptional_behavior| case says that the method throws an exception.
+    \code|signals_only| restricts the type of the exception, and \code|signals| describes the
+    state in which it is thrown.
+  \item Several cases are joined with \code|also|.
+  \item The \code|assignable| clause (the \emph{frame}) lists the locations a method may change,
+    for example \code|a, a[*], elems|. \code|\nothing| allows no change to existing locations.
+    \code|\strictly_nothing| also forbids allocating objects, so a call has no effect on the heap
+    at all.
+  \item Every loop carries a \code|loop_invariant|, an \code|assignable| clause, and a
+    \code|decreases| term. The \code|decreases| term proves termination.
+\end{itemize}
+
+\subparagraph*{Invariants and helpers.}
+\begin{itemize}
+  \item A class invariant (\code|invariant|) must hold whenever no method of the object is
+    running. It is assumed in the pre-state of an ordinary method and proved in its post-state;
+    \code|\invariant_for(o)| refers to it explicitly.
+  \item A method marked \code|helper| neither assumes nor guarantees the invariant; its contract
+    alone describes it. We use helpers for every internal step that temporarily breaks the
+    invariant.
+  \item An \code|accessible \inv:| clause states which locations the invariant depends on, and an
+    \code|accessible| clause of a model method does the same for that method. Each such
+    \emph{dependency clause} is itself a proof obligation.
+\end{itemize}
+
+\subparagraph*{Ghost state and model methods.}
+\begin{itemize}
+  \item Ghost fields and ghost variables exist only in the specification. \code|set| statements
+    update them.
+  \item Their type can be \code|\seq|, \KeY's type of finite sequences. Sequences are built with
+    \code|\seq_empty|, \code|\seq_singleton(x)|, \code|\seq_concat(s, t)|, and the comprehension
+    \code|(\seq_def int i; lo; hi; e)|.
+  \item \code|\dl_seqPerm(s, t)| holds if $s$ is a permutation of $t$, that is, if the two
+    sequences contain the same multiset of values.
+  \item Model methods are side-effect-free specification functions with a body. We use them as
+    named predicates.
+  \item Specification expressions of type \code|\bigint| are evaluated over the mathematical
+    integers, and \code|(\bigint) e| casts a value to that type.
+\end{itemize}
+
+\subsection{The \KeY{} Verifier}
+\label{sec:prelim:key}
+\KeY~\cite{KeYBook2016} is a deductive verifier for \Java. It translates each \JML contract
+into a proof obligation in \emph{\Java dynamic logic}, a program logic with modalities
+$[p]\varphi$ and $\langle p\rangle\varphi$. They mean that $\varphi$ holds after every
+execution of the program $p$, or after some terminating execution of it. The heap is modelled
+explicitly, and frames are handled with dynamic frames~\cite{SchmittUlbrichWeiss2010}. A sequent
+calculus proves the obligation by \emph{symbolic execution}:
+\begin{itemize}
+  \item it executes the method body statement by statement and splits on conditions;
+  \item it replaces each method call by the callee's contract (modular verification);
+  \item it replaces each loop by its invariant.
+\end{itemize}
+The resulting first-order goals mention integers, heaps, sequences, and quantifiers. They are
+closed by rewriting, quantifier instantiation, and arithmetic decision procedures.
+
+\KeY can be used interactively, but we use only its automatic strategy. It stops when the proof
+is closed, when no rule applies, or when the step budget (a maximum number of rule applications)
+or a time limit is reached. The strategy has options that matter a great deal in this case
+study. We vary three of them:
+\begin{itemize}
+  \item \emph{non-linear arithmetic}: \code|NON_LIN_ARITH_DEF_OPS|, our base setting, reasons
+    about \code|/| and \code|%|; the alternative is \code|NON_LIN_ARITH_NONE|, abbreviated NL
+    below;
+  \item \emph{class axioms}, the rules that unfold class invariants and model-method definitions:
+    \code|CLASS_AXIOM_FREE| (base), \code|CLASS_AXIOM_DELAYED| (DEL), or \code|CLASS_AXIOM_OFF|
+    (OFF);
+  \item \emph{quantifiers}: \code|QUANTIFIERS_NON_SPLITTING| (base),
+    \code|QUANTIFIERS_NON_SPLITTING_WITH_PROGS| (WP), or \code|QUANTIFIERS_INSTANTIATE| (INST).
+\end{itemize}
+These options only decide which rules the automation tries and when. They cannot make an
+unprovable obligation provable. The \emph{taclet options}, in contrast, select the logic. We fix
+\code|intRules:javaSemantics|, under which \code|int| and \code|long| arithmetic wraps around as
+in the JVM. We load no user-defined rules (\emph{taclets}).
+
+A proof is \emph{closed} when every branch of the proof tree ends in an axiom. We drive \KeY
+through a headless command-line client, \code|key-cli|, which bundles \KeY 3.1.0-dev. The client
+proves one contract, selected by its canonical name. It prints a machine-readable result whose
+status is \code|closed| exactly when \KeY's \code|Proof.closed()| holds. A shell script, the
+\emph{gate}, runs every obligation listed in a file and fails unless all of them close
+(\cref{sec:gate}).
+
+% ---------------------------------------------------------------------------------------------
+\section{QuickHeaps}
+\label{sec:quickheap}
+
+\subsection{The Idea: Incremental Quicksort}
+Quickselect~\cite{Hoare1961Find} finds the smallest element of an array. It partitions the array
+around a random pivot and recurses into the part that contains the element sought. Incremental
+quicksort~\cite{ParedesNavarro2006,NavarroParedes2010} turns this into an online algorithm that
+reports the elements in ascending order:
+\begin{itemize}
+  \item It keeps a stack of the pivot positions created so far.
+  \item Each pivot separates the array: every element to its left is less than or equal to it,
+    and every element to its right is greater than or equal to it.
+  \item To report the next element, it partitions the segment between the current front and the
+    leftmost pivot until a pivot lands at the front. Then it reports that pivot.
+\end{itemize}
+Reporting the $k$ smallest of $m$ elements takes optimal expected time
+$O(m + k\log k)$~\cite{NavarroParedes2010}.
+
+A QuickHeap~\cite{NavarroParedes2010} adds insertion. Every pivot separates the live elements,
+so a new key can be placed at the end and moved to the left past every pivot that is larger than
+it. Each such pivot shifts one position to the right. The result is a priority queue with an
+expected amortised cost of $O(\log m)$ per operation.
+
+\subsection{Classic Layout}
+\label{sec:quickheap:classic}
+\code|ClassicQuickHeap| follows this design closely (\cref{fig:classic-layout}):
+\begin{itemize}
+  \item The live elements are \code|a[first..last)|.
+  \item The stack \code|s[0..ns)| holds pivot positions in strictly decreasing order:
+    \code|s[0]| is the rightmost pivot and \code|s[ns-1]| the leftmost.
+  \item The segment \code|a[first..s[ns-1])| in front of the leftmost pivot is the \emph{bottom
+    segment}. If the stack is empty, the bottom segment is the whole live region. It holds the
+    smallest elements.
+\end{itemize}
+The two operations work as follows:
+\begin{itemize}
+  \item \code|pop| loops while no pivot sits at \code|first|. Each round partitions the bottom
+    segment around a pseudo-randomly chosen element with an in-place Lomuto scan and pushes the
+    pivot's final position. Once a pivot sits at \code|first|, it is a minimum, and
+    \code|removeMin| removes it by advancing \code|first|.
+  \item \code|push| appends the key. If the array is full, it is first doubled, which also moves
+    the live elements to the front. The key then moves left past every pivot that is larger:
+    each step moves the pivot one cell to the right with two swaps and updates its stack entry.
+\end{itemize}
+The pseudo-random choice comes from a seeded linear congruential generator (LCG) kept in a
+\code|long| field. The proofs only use the fact that the chosen index lies in range.
+
+\begin{figure}[t]
+  \centering
+  \input{figures/classic-layout}
+  \caption{\texttt{ClassicQuickHeap} during one \texttt{pop}. Shaded cells are pivots, and grey
+    cells lie outside the live region. (a)~Two pivots are on the stack, and the bottom segment is
+    \texttt{a[1..5)}. (b)~The bottom segment has been partitioned around $3$, and the pivot's
+    position pushed. (c)~A second round puts pivot $1$ at \texttt{first}; \texttt{removeMin}
+    returns it and advances \texttt{first}. Every pivot separates all live elements, for example
+    pivot $9$.}
+  \label{fig:classic-layout}
+\end{figure}
+
+\subsection{Flat Bucket Arena (Scalar SimdQuickHeap)}
+\label{sec:quickheap:arena}
+The SimdQuickHeap of Breitling, Groot Koerkamp and
+Williams~\cite{BreitlingGrootKoerkampWilliams2026} stores the pivots in their own
+non-increasing array \code|pivots[0..np)|. The elements are kept in $nb = np + 1$
+\emph{buckets}:
+\begin{itemize}
+  \item Bucket $b$ holds keys that are at least \code|pivots[b]| (if $b < np$) and at most
+    \code|pivots[b-1]| (if $b > 0$).
+  \item Bucket $0$ holds the largest keys, and the \emph{bottom bucket} $nb-1$ the smallest.
+\end{itemize}
+\code|push| finds the bucket of a key by binary search over the pivots and appends the key to that
+bucket. \code|pop| repeatedly partitions the bottom bucket around a random pivot and moves the
+smaller keys into a new bottom bucket. It stops when the bottom bucket holds a single key, which
+is then a global minimum. The SIMD design of the original authors vectorises partitioning and
+search. Our class \code|QuickHeap| implements their scalar design.
+
+Our implementation keeps all buckets in one flat \code|int| arena, \code|bucketData|
+(\cref{fig:arena}):
+\begin{itemize}
+  \item Bucket $b$ owns the region from \code|bucketStart[b]| to
+    \code|bucketStart[b] + bucketCap[b]| (exclusive) and uses its first \code|lens[b]| slots.
+  \item When a bucket is full, the whole arena is rebuilt, with twice the capacity for that bucket.
+  \item When the bottom bucket is split (\cref{fig:split}), its region is cut in two. The kept
+    part stays in front, and the moved part becomes the new bottom bucket behind it. Unused slots
+    of the old region are abandoned until the next rebuild.
+\end{itemize}
+An earlier version used one \code|int[]| per bucket, that is, an \code|int[][]|. We gave it up.
+Storing a freshly allocated array into an array of arrays creates well-definedness obligations
+about the dynamic types of array elements, and \KeY's automation did not close them. The flat
+arena stores only \code|int| values.
+
+We made one deliberate change to the algorithm. If a partition of the bottom bucket moves no
+element, every key of the bucket is at least the pivot, so the pivot itself is a minimum. Our
+\code|pop| removes and returns it directly instead of choosing another pivot. This keeps the
+termination measure of the loop, the size of the bottom bucket, strictly decreasing.
+
+\begin{figure}[t]
+  \centering
+  \resizebox{\textwidth}{!}{\input{figures/arena}}
+  \caption{The flat bucket arena of \texttt{QuickHeap} with three buckets and two pivots. Dashed
+    cells are free capacity of a bucket; hatched cells belong to no bucket. The ghost sequence
+    \texttt{elems} lists the keys bucket by bucket. The ghost sequence \texttt{off} gives the
+    start of each bucket in \texttt{elems}.}
+  \label{fig:arena}
+\end{figure}
+\begin{figure}[t]
+  \centering
+  \resizebox{\textwidth}{!}{\input{figures/split}}
+  \caption{One round of \texttt{pop} in \texttt{QuickHeap}. (a)~The bottom bucket is copied and
+    partitioned around a random pivot $p$. The kept keys are at least $p$; the pivot itself is
+    always kept. (b)~\texttt{splitBottom} writes both parts back into the old region. The kept
+    part becomes an ordinary bucket bounded above by the old \texttt{pivots[np-1]}. The moved
+    part becomes the new bottom bucket, and $p$ is pushed as a new pivot.}
+  \label{fig:split}
+\end{figure}
+
+% ---------------------------------------------------------------------------------------------
+\section{Specification}
+\label{sec:spec}
+
+\subsection{Abstract State: A Ghost Sequence}
+Both classes describe their contents by a ghost sequence \code|elems| of the stored keys. In
+\code|ClassicQuickHeap|, it is the live region in array order. In \code|QuickHeap|, it lists the
+keys bucket by bucket. The public contracts mention only \code|elems|.
+
+A sequence is the natural abstraction for this code. The contents change only by
+appending, swapping, splitting, and concatenating, and each of these is a simple sequence
+operation. Multiset equality is expressed as \code|\dl_seqPerm|, for which \KeY has counting
+rules, so a chain of swaps or a split followed by a concatenation becomes a chain of permutation
+facts. An earlier specification of \code|QuickHeap| described the contents by sums over the
+buckets (\code|\sum|); it needed lemmas about sums over pointwise-updated arrays that \KeY's
+automation did not prove, and we abandoned it.
+
+\subsection{Functional Contracts}
+\Cref{lst:public} shows the public contracts of \code|ClassicQuickHeap|; those of
+\code|QuickHeap| are the same except for preconditions and frames.
+
+\begin{lstlisting}[style=jml,caption={The public contracts of \texttt{ClassicQuickHeap} (excerpt).},label={lst:public}]
+//@ public ghost \seq elems;
+
+/*@ public normal_behavior
+  @   requires elems.length < Integer.MAX_VALUE / 4;
+  @   ensures \dl_seqPerm(elems, \seq_concat(\old(elems), \seq_singleton(x)));
+  @   assignable a, a[*], first, last, s, s[*], elems;
+  @*/
+public void push(int x) { (*\ldots*) }
+
+/*@ public normal_behavior
+  @   requires elems.length > 0;
+  @   requires first < last; // implied by the invariant; closes the empty branch at once
+  @   ensures \dl_seqPerm(\old(elems), \seq_concat(\seq_singleton(\result), elems));
+  @   ensures (\forall int i; 0 <= i && i < elems.length; \result <= (\bigint) elems[i]);
+  @   assignable a[*], first, s[*], ns, state, elems;
+  @ also
+  @ public exceptional_behavior
+  @   requires elems.length == 0;
+  @   signals_only IllegalArgumentException;
+  @   signals (IllegalArgumentException e) elems == \old(elems);
+  @   assignable \nothing;
+  @*/
+public int pop() { (*\ldots*) }
+\end{lstlisting}
+
+Together, the contracts say that the class behaves like a priority queue on a multiset:
+\begin{itemize}
+  \item \code|push(x)| leaves a permutation of the old contents followed by $x$.
+  \item \code|pop()| returns a value $r$ such that $r$ followed by the new contents is a
+    permutation of the old contents, and $r$ is at most every remaining key. Hence $r$ is a
+    minimum, and exactly one occurrence of it was removed.
+  \item \code|pop()| on an empty heap throws \code|IllegalArgumentException| and leaves
+    \code|elems| unchanged.
+\end{itemize}
+Permutations, rather than equations, leave the implementation free to reorder elements, and both
+layouts do. The constructors ensure an empty heap, and \code|size()| and \code|isEmpty()| are
+specified in terms of the element count.
+
+The preconditions of \code|push| exist because of integer overflow (\cref{sec:intsem}).
+\code|ClassicQuickHeap| requires \code|elems.length < Integer.MAX_VALUE / 4|, which keeps the
+capacity \code|2 * n + 16| of a grown array in range. \code|QuickHeap| requires
+\code|size_ < Integer.MAX_VALUE / 2| and \code|bucketData.length <= Integer.MAX_VALUE / 2|. All
+frames are exact: no method has \code|assignable \everything|. For example, the frame of
+\code|QuickHeap.push| is
+\code|size_, lens[*], bucketData, bucketData[*], bucketStart, bucketCap, elems, off|.
+
+\subsection{Class Invariants as Named Predicates}
+\subparagraph*{ClassicQuickHeap.} The invariant of \code|ClassicQuickHeap|
+(\cref{lst:classicinv}) has four parts:
+\begin{itemize}
+  \item the shape of the arrays and of the live region;
+  \item the pivot stack: the positions lie in the live region and decrease, with a gap of at
+    least $l-k$ between stack indices $k<l$;
+  \item the separation property of every pivot;
+  \item the coupling of \code|elems| to the live region.
+\end{itemize}
+Two remarks on its form. First, the pivot order is stated \emph{pairwise} rather than for
+neighbours. Deriving the pairwise form from the neighbour form needs induction, which \KeY's
+automation does not do. Second, the coupling is stated twice, with and without a cast; the reason
+is explained in \cref{sec:twocast}. Two model predicates name parts of it for the proofs:
+\code|coupled()| is the coupling, and \code|siftInv(k, pos, x)| describes the state of the
+\code|push| loop, in which the ordering holds everywhere except at the position \code|pos| of the
+new key (\cref{sec:atoms}).
+
+\begin{lstlisting}[style=jml,caption={The class invariant of \texttt{ClassicQuickHeap} (excerpt).},label={lst:classicinv}]
+/*@ public invariant a != null && s != null && a != s;
+  @ public invariant 0 <= first && first <= last && last <= a.length;
+  @ public invariant s.length == a.length && 0 <= ns && ns <= last - first;
+  @ public invariant (\forall int k; 0 <= k && k < ns; first <= s[k] && s[k] < last);
+  @ public invariant (\forall int k, l; 0 <= k && k < l && l < ns; s[l] + (l - k) <= s[k]);
+  @ public invariant (\forall int k; 0 <= k && k < ns;
+  @     (\forall int i; first <= i && i < last;
+  @         (i < s[k] ==> a[i] <= a[s[k]]) && (s[k] < i ==> a[s[k]] <= a[i])));
+  @ public invariant elems.length == last - first && (\forall int q; first <= q && q < last;
+  @     (\bigint) elems[q - first] == a[q] && elems[q - first] == a[q]);
+  @ accessible \inv: a, a[*], s, s[*], first, last, ns, elems;
+  @*/
+\end{lstlisting}
+
+\subparagraph*{QuickHeap.} \code|QuickHeap| uses a second ghost sequence \code|off| of length
+$nb+1$: bucket $b$ occupies \code|elems[off[b]..off[b+1])|. The invariant is a conjunction of five
+public model predicates:
+\begin{center}
+  \code|//@ public invariant shape() && offs() && coupled() && ranged() && floors();|
+\end{center}
+\begin{itemize}
+  \item \code|shape()| describes the layout:
+    \begin{itemize}
+      \item the five arrays are non-null and pairwise distinct, $nb = np+1$, and the bookkeeping
+        arrays are long enough;
+      \item every bucket region lies inside the arena, with
+        $0 \le \texttt{lens[b]} \le \texttt{bucketCap[b]}$;
+      \item the regions are pairwise disjoint and ordered;
+      \item the pivots are non-increasing (stated pairwise);
+      \item every bucket except the bottom one is non-empty;
+      \item the element count is at most \code|Integer.MAX_VALUE / 2|.
+    \end{itemize}
+  \item \code|offs()|: \code|off| starts at $0$, grows by \code|lens[b]| per bucket, ends at the
+    element count, and is monotone.
+  \item \code|coupled()|: the arena holds the ghost contents, bucket by bucket.
+  \item \code|ranged()|: every key lies between the pivots of its bucket.
+  \item \code|floors()|: pivot $c$ is a lower bound of every key in buckets $0$ to $c$, that is,
+    of the prefix \code|elems[0..off[c+1])|.
+\end{itemize}
+\Cref{lst:simdinv} shows the last three predicates. \code|floors()| follows from the other
+predicates, but deriving it needs induction over the buckets. Stating it explicitly makes it
+available as a single quantifier. Each model predicate has a dependency clause
+(\code|accessible|), which is a separate proof obligation. Each also has a well-definedness
+obligation for its body.
+
+\begin{lstlisting}[style=jml,caption={Three of the five invariant predicates of \texttt{QuickHeap} (excerpt).},label={lst:simdinv}]
+/*@ public model_behavior
+  @   accessible bucketData, bucketData[*], bucketStart, bucketStart[*], lens, lens[*], elems, off, nb;
+  @ public model boolean coupled() {
+  @   return (\forall int b; 0 <= b && b < nb; (\forall int i; 0 <= i && i < lens[b];
+  @     (\bigint) elems[(\bigint) off[b] + i] == bucketData[bucketStart[b] + i]
+  @     && elems[(\bigint) off[b] + i] == bucketData[bucketStart[b] + i]));
+  @ }
+  @ public model_behavior
+  @   accessible elems, off, lens, lens[*], pivots, pivots[*], nb, np;
+  @ public model boolean ranged() {
+  @   return (\forall int b; 0 <= b && b < nb; (\forall int i; 0 <= i && i < lens[b];
+  @       (b < np ==> pivots[b] <= (\bigint) elems[(\bigint) off[b] + i])
+  @       && (0 < b ==> (\bigint) elems[(\bigint) off[b] + i] <= pivots[b - 1])));
+  @ }
+  @ public model_behavior
+  @   accessible elems, off, pivots, pivots[*], np;
+  @ public model boolean floors() {
+  @   return (\forall int c; 0 <= c && c < np;
+  @       (\forall int k; 0 <= k && k < (\bigint) off[c + 1]; pivots[c] <= (\bigint) elems[k]));
+  @ }
+  @*/
+\end{lstlisting}
+
+\subparagraph*{Why named predicates.} Splitting the invariant into named predicates does more than
+aid readability: the predicates act as \emph{atoms} in the proofs. A helper method can ensure
+\code|coupled()|, for example, and its caller matches this against the same atom in the invariant
+without unfolding either side. Helper steps then re-establish the invariant one predicate at a
+time (\cref{sec:atoms}).
+
+The minimality argument for \code|pop| follows from \code|ranged()| and \code|floors()|. Once the
+bottom bucket holds a single key $x$, \code|ranged()| gives $x \le \texttt{pivots[np-1]}$, and
+\code|floors()| says that \code|pivots[np-1]| is a lower bound of every key in the other buckets.
+
+\subsection{Integer Semantics}
+\label{sec:intsem}
+All proofs use \code|intRules:javaSemantics|: \code|int| and \code|long| operations wrap modulo
+$2^{32}$ and $2^{64}$ as in the JVM. The contracts therefore hold for the code as it runs,
+overflow included. Switching to this semantics from \KeY's setting that ignores overflow revealed
+a real defect. The bookkeeping arrays of \code|QuickHeap| grew to \code|2 * length|, which wraps
+to a negative number beyond $2^{30}$, and the allocation then throws. The growth methods now
+require \code|length <= Integer.MAX_VALUE / 2|.
+
+We also tried \KeY's checking semantics, which adds a no-overflow obligation to every operation.
+It is unsuitable here: the pseudo-random generator \emph{relies} on \code|long| wrap-around in
+\code|state = state * RNG_MULT + RNG_ADD|, so that obligation is false by design.
+
+The random index is computed as \code|Math.floorMod((int) (state >>> 33), len)|. The shifted
+value is non-negative, so \code|floorMod| equals \code|%| at run time. We use \code|floorMod|
+because its range $[0, \mathit{len})$ follows from its library contract alone. \KeY does not
+interpret the unsigned shift.
+
+% ---------------------------------------------------------------------------------------------
+\section{Verification}
+\label{sec:verif}
+
+\subsection{The Proof Gate}
+\label{sec:gate}
+The unit of verification is a \emph{row} of the file \code|verify/contracts.list|. A row names
+one \KeY proof obligation by its canonical name and gives it a short identifier. The obligation
+is a method contract, the well-definedness of a model method, or a dependency clause. The gate
+script \code|verify/verify.sh| proves each row from scratch in its own JVM. Rows run in parallel,
+each with a step budget (150\,000 rule applications by default) and a time limit. The gate fails
+unless every row closes.
+
+A row may have a third column that overrides \emph{strategy} options for that row, raises its
+step budget, or raises its JVM heap. The script rejects every other override, in particular any
+change of a taclet option, so all rows are proved in the same logic. The settings shared by all
+rows are fixed in one load file, \code|verify/project.key|.
+
+The gate has three essential properties:
+\begin{itemize}
+  \item \textbf{Closure is \KeY's own verdict.} A row counts only if the client reports status
+    \code|closed|, i.e.\ \KeY's \code|Proof.closed()|. \Cref{sec:incidents} explains why this
+    matters.
+  \item \textbf{Nothing is trusted from earlier runs.} The gate never replays stored proofs. It
+    saves each proof (closed, or partial for an open row) for inspection and for replay with the
+    client. A stale or edited proof file cannot make a row pass.
+  \item \textbf{Proof search is deterministic.} Each JVM runs with a constant identity hash
+    (\cref{sec:determinism}). A row that ends open or runs out of time is retried up to twice.
+    Retrying never weakens what is proved, since only a closed proof counts.
+\end{itemize}
+No row uses user-defined taclets. An earlier layer of such rules turned out to be unsound and was
+removed (\cref{sec:incidents}).
+
+\subsection{Proof Decomposition}
+\label{sec:decomposition}
+Proving \code|push| or \code|pop| as a single obligation is hopeless. The proofs are split into
+many small methods, each with its own contract and its own gate row. Each method has one of
+three roles:
+\begin{itemize}
+  \item \emph{Code} with local specifications. These are mostly \code|helper| methods that may
+    break the invariant.
+  \item \emph{Lemma methods}, with an empty body (or a body that only calls other lemmas) and
+    \code|assignable \strictly_nothing|. A lemma's contract is proved like any other contract. A
+    call to it adds its postcondition to the caller's proof without touching the heap. Lemmas
+    supply facts that \KeY's automatic quantifier instantiation does not find on its own.
+  \item \emph{Model predicates}, which name parts of invariants and preconditions.
+\end{itemize}
+
+\code|ClassicQuickHeap| has \statClassicRows{} rows: 20 method contracts, one exceptional
+contract, two model-predicate definitions, and the dependency clause of the invariant. Five of its
+methods are lemmas. \code|QuickHeap| has \statSimdRows{} rows: 168 normal method contracts, one
+exceptional contract, 19 model-predicate definitions, and 20 dependency clauses. More than 100 of
+its 167 methods have \code|assignable \strictly_nothing|, most of them lemmas. Its source file has
+about 3\,200 lines, roughly two thirds of them \JML.
+
+\begin{figure}[t]
+  \centering
+  \input{figures/classic-tree}
+  \caption{Call structure of \texttt{ClassicQuickHeap.push} and \texttt{pop}, with gate times in
+    seconds. The notation is that of \cref{fig:pop-tree}.}
+  \label{fig:classic-tree}
+\end{figure}
+
+\subparagraph*{ClassicQuickHeap.} The decomposition of \code|ClassicQuickHeap| is small
+(\cref{fig:classic-tree}):
+\begin{itemize}
+  \item \code|pop| contains the partition loop. \code|partition| is straight-line code: it parks
+    the pivot at the end, calls the Lomuto scan \code|lomuto| (a \code|helper| with a local
+    specification over the bottom segment), and swaps the pivot into place.
+  \item \code|push| calls \code|grow| if needed, stores the key, and calls \code|sift|. The body
+    of the \code|sift| loop is the helper \code|siftStep|.
+  \item Five lemmas (\code|pivotFacts|, \code|contentsAsSeq|, \code|orderAt|,
+    \code|pivotsDistinct|, \code|siftDone|) supply quantifier instances.
+  \item \code|swap| is the only code that moves elements. Its contract updates \code|elems| by
+    \code|\dl_seqSwap|, and \KeY's rules for \code|seqPerm| turn sequences of swaps into
+    multiset preservation.
+\end{itemize}
+
+\subparagraph*{QuickHeap.} \Cref{fig:push-tree,fig:pop-tree} show the call structure of
+\code|push| and \code|pop| of \code|QuickHeap|, with the time each row took in the gate.
+\code|push| classifies the key by binary search (\code|classify|) and calls
+\code|appendToBucket|, which grows the arena if the bucket is full (\code|growBucketArray|) and
+then stores the key and updates the ghost state (\code|appendStep|, \code|bump|). In \code|pop|:
+\begin{itemize}
+  \item The loop of \code|drainBottom| repeats two steps: \code|makeRoom|, which grows the
+    bookkeeping arrays if needed, and \code|drainStep|, which performs one partition round.
+  \item \code|drainStep| copies the bottom bucket, partitions the copy into two fresh arrays, and
+    calls \code|drainFinish|.
+  \item \code|drainFinish| either removes the pivot (\code|removePivot|, if nothing moved) or
+    splits the bucket (\code|splitBottom|).
+  \item After the loop, \code|takeMin| removes the single key of the bottom bucket.
+\end{itemize}
+
+\begin{figure}[t]
+  \centering
+  \resizebox{\textwidth}{!}{\input{figures/push-tree}}
+  \caption{Call structure of \texttt{QuickHeap.push}, with gate times in seconds. The notation
+    is that of \cref{fig:pop-tree}.}
+  \label{fig:push-tree}
+\end{figure}
+\begin{figure}[p]
+  \centering
+  \resizebox{\textwidth}{!}{\input{figures/pop-tree}}
+  \caption{Call structure of \texttt{QuickHeap.pop}. Every node is a method with its own
+    contract and gate row; the numbers are gate times in seconds.}
+  \label{fig:pop-tree}
+\end{figure}
+
+\subparagraph*{Lemma part plus small state change.} The most effective pattern splits a step into
+a part that \emph{computes facts} about the old state and a part that \emph{changes} the state.
+\code|splitBottom| is the lemma \code|splitPrep|, which collects facts about the old state
+(\code|assignable \strictly_nothing|), followed by \code|splitSet|. The write step
+\code|splitWrite| inside \code|splitSet| did not close as one method. Its best run ended with 8
+open goals, and a run with a 128\,GB heap ran out of memory after 131 minutes. It now consists only
+of calls (\cref{lst:splitwrite}):
+\begin{itemize}
+  \item \code|splitArena| writes the two halves into the arena;
+  \item \code|splitFields| updates the bookkeeping fields, the pivot stack, and the ghost state;
+  \item five post lemmas turn the result into the five invariant predicates;
+  \item \code|invBack| folds the predicates into \code|\invariant_for(this)|.
+\end{itemize}
+
+\begin{lstlisting}[style=jml,caption={\texttt{splitWrite} is a sequence of steps and lemmas.
+\texttt{splitFields} ensures the five named preconditions of the post lemmas (excerpts).},label={lst:splitwrite}]
+private /*@ helper @*/ void splitWrite(int base, int len, int kept, int movedLen,
+                                       int[] b, int[] moved, int p) {
+    splitArena(base, len, kept, movedLen, b, moved, p);
+    arenaLen();
+    splitFields(base, len, kept, movedLen, p);
+    shapePost(); offsPost(); coupledPost(); rangedPost(); floorsPost(kept, p);
+    invBack();
+}
+
+/*@ private normal_behavior
+  @   requires shape() && offs();
+  @   (*\ldots*)
+  @   assignable bucketStart[*], bucketCap[*], lens[*], pivots[*], nb, np, elems, off;
+  @   ensures lens[nb - 1] == movedLen && elems == \seq_concat(pPre, \seq_concat(pKept, pMoved))
+  @       && elems.length == (\bigint) \old(off[nb - 1]) + len;
+  @   ensures offsPre(); ensures floorsPre(kept, p); ensures rangedPre();
+  @   ensures coupledPre(); ensures shapePre();
+  @   ensures bucketStart == \old(bucketStart) && bucketCap == \old(bucketCap) && lens == \old(lens)
+  @       && pivots == \old(pivots) && bucketData == \old(bucketData);
+  @*/
+private /*@ helper @*/ void splitFields(int base, int len, int kept, int movedLen, int p) {
+    //@ ghost \seq f0 = off;
+    pivotsAbove(p);
+    int nb0 = nb; int top = nbDec(); int nb1 = nbInc(); int np1 = npInc();
+    int start = sum(base, kept);
+    lens[top] = kept;  bucketCap[top] = kept;
+    bucketStart[nb0] = start;  bucketCap[nb0] = movedLen;  lens[nb0] = movedLen;
+    nb = nb1;  pivots[np] = p;  np = np1;
+    //@ set elems = \seq_concat(pPre, \seq_concat(pKept, pMoved));
+    //@ set off = (\seq_def int c; 0; nb0 + 2; c < nb0 ? (\bigint) f0[c] : (c == nb0 ? (\bigint) f0[nb0 - 1] + kept : (\bigint) f0[nb0 - 1] + len));
+}
+\end{lstlisting}
+
+Static ghost sequences carry the multiset argument through the split:
+\begin{itemize}
+  \item \code|pKept|, \code|pMoved|, and \code|pIn| record the outputs and the input of the last
+    partition; \code|pPre| records the keys in front of the bottom bucket.
+  \item The partition loop maintains ghost sequences and proves the permutation property
+    \code|\dl_seqPerm(\seq_concat(pKept, pMoved), pIn)|.
+  \item The split sets \code|elems| to \code|pPre ++ pKept ++ pMoved|, and a permutation lemma
+    chains this with \code|elems == pPre ++ pIn|.
+\end{itemize}
+The same pattern appears in \code|push|. The lemmas \code|offFacts|, \code|floorX|,
+\code|offMono|, \code|floorsShift|, \code|offLen| and \code|floorsIns| state facts about the old
+state, and only the last few lines of \code|bump| change it.
+
+\subsection{Lessons on Guiding \KeY's Automation}
+\label{sec:lessons}
+Each technique below was introduced because a specific open goal showed that it was needed.
+
+\subsubsection{Keep loops away from global invariants}
+
+The pivot-separation invariant of \code|ClassicQuickHeap| quantifies over two variables. Consider
+a loop that carries it in its invariant and moves elements in its body. Its proof leaves goals in
+which \KeY must instantiate the invariant under the loop's anonymised heap, and the automation
+does not manage this. With the loop inline, \code|partition| left 12 or more open goals under
+every strategy we tried. We moved the loop into the helper \code|lomuto|, with a purely local
+specification. \code|partition| then became straight-line code and closed.
+
+The same pattern recurs in \code|QuickHeap|. Its partition runs on fresh copies of the bottom
+bucket (\code|copyBottom|, \code|newMoved|), so its loop never touches the arena.
+
+\subsubsection{Model predicates as atoms}\label{sec:atoms}
+
+The loop invariant of \code|sift| is \code|coupled() && siftInv(k, pos, x)|, two model
+predicates. The contract of the loop body \code|siftStep| requires and ensures the same two
+predicates (\cref{lst:sift}). Preserving the loop invariant then means matching atoms rather than
+instantiating quantifiers.
+
+Without the predicates, the proof gets stuck. The quantified postcondition of \code|siftStep|
+refers to the heap after the call, while the goal refers to the loop's anonymised heap.
+Quantifier triggers do not match across the two heaps. The rule that would relate them,
+\code|selectOfAnon|, belongs to a rule set that the automatic strategy never applies.
+
+\begin{lstlisting}[style=jml,caption={The \texttt{push} loop of \texttt{ClassicQuickHeap} and the contract of its body (excerpts).},label={lst:sift}]
+/*@ loop_invariant 0 <= k && k <= ns && first <= pos && pos < last && a[pos] == x;
+  @ loop_invariant coupled() && siftInv(k, pos, x);
+  @ loop_invariant \dl_seqPerm(elems, \old(elems));
+  @ assignable a[first .. last - 1], s[0 .. ns - 1], elems;
+  @ decreases ns - k;
+  @*/
+while (k < ns && a[s[k]] > x) {
+    int k1 = k + 1;
+    pos = siftStep(k, k1, pos, x);
+    k = k1;
+}
+
+/*@ private normal_behavior
+  @   requires (*\ldots*) a[s[k]] > x && k1 == k + 1;
+  @   requires coupled() && siftInv(k, pos, x);
+  @   ensures \result == \old(s[k]) && first <= \result && \result < last && a[\result] == x;
+  @   ensures coupled() && siftInv(k1, \result, x);
+  @   (*\ldots*)
+  @*/
+private /*@ helper @*/ int siftStep(int k, int k1, int pos, int x) { (*\ldots*) }
+\end{lstlisting}
+
+The loop passes \code|k1 = k + 1| to \code|siftStep| instead of letting the contract mention
+\code|k + 1|. Under \Java semantics, the loop's \code|k + 1| is a wrapping addition, while the
+contract's \code|k + 1| is a mathematical one. The two are different terms, so the atoms
+\code|siftInv(k + 1, ...)| would not match.
+
+\subsubsection{Keep named predicates folded}
+
+Naming a long precondition protects it only while the name stays folded. Under the default
+class-axiom setting, \KeY unfolds model predicates and invariants eagerly, and the unfolded
+formulas run into the problems described in the next subsections. With \code|CLASS_AXIOM_DELAYED|,
+\code|\invariant_for(this)| and the predicates stay atoms, and identical copies close by identity.
+\begin{itemize}
+  \item \code|splitWrite| closes only with delayed class axioms.
+  \item \code|drainBottom| closes with class axioms switched off. This is sound, because switching
+    them off only withholds rules.
+  \item For the same reason, \code|splitFields| \emph{ensures} the five predicates
+    \code|shapePre()|, \dots, \code|floorsPre(kept, p)|. Each is the whole precondition of one post
+    lemma, so every call in \code|splitWrite| is matched predicate to predicate.
+\end{itemize}
+
+\subsubsection{Write facts in the shape the goal needs}
+
+\KeY's automatic quantifier instantiation uses instances whose guards match syntactically. It
+does not use instances whose guards are only arithmetically implied. Several lemmas exist only to
+restate a fact. Three observations recurred:
+\begin{itemize}
+  \item \emph{Sum indices defeat triggers.} Consider a quantifier whose bound variable sits inside
+    a sum in the trigger term, as in \code|elems[off[b] + i]|. It is not instantiated, because
+    normalisation reorders the ground term in the goal. Restating the fact over the whole arena
+    position (\code|bucketData[k]| for $k$ in a range) fixes this.
+  \item \emph{Quantified facts are not combined.} \KeY does not combine two quantified facts into
+    a third. Pivot order and $p \le \texttt{pivots[np-1]}$ do not yield
+    $p \le \texttt{pivots[i]}$ for all $i$. The lemma \code|pivotsAbove| states the result.
+  \item \emph{Normalised guards.} Under \code|NON_LIN_ARITH_NONE|, a precondition such as
+    \code|\forall int b; nb - 2 <= b && b < nb; ...| does not match itself: \KeY normalises it and
+    then needs a range fact to match it again. The form \code|\forall int b; b == nb - 2; ...|
+    matches. This is why the precondition predicates of \code|splitFields|, such as
+    \code|shapePre()|, state the last buckets separately.
+\end{itemize}
+
+\subsubsection{The coupling needs a cast form and a typed form}\label{sec:twocast}
+
+A \code|\seq| holds values of \KeY's universal sort. A sequence element compared with an
+\code|int| therefore appears in two forms: the typed access \code|elems[q-first] == a[q]| and the
+cast \code|(\bigint) elems[q-first] == a[q]|.
+\begin{itemize}
+  \item After a method call, \KeY rewrites array accesses in the post-heap into the cast form.
+    With only the typed form available, the two forms never meet; \code|partition| was stuck on
+    goals of exactly this kind.
+  \item The cast form alone does not suffice either, because it does not say that
+    \code|elems[i]| is an \code|int|.
+\end{itemize}
+Both invariants therefore state the coupling in both forms (\cref{lst:classicinv,lst:simdinv}).
+Specifications must avoid casts to \code|(int)|: on a \code|\bigint| they wrap modulo $2^{32}$
+and fill goals with multiples of $4294967296$.
+
+\subsubsection{Avoid self-referential equations}
+
+An equation with the same term on both sides, such as
+\code|elems == \seq_concat(sub(elems, ...), ...)|, must never become an assumption: \KeY rewrites
+with it forever. In one variant of \code|ClassicQuickHeap.pop|, the remaining contents were
+described as \code|\dl_seqSub(elems, 1, elems.length)|. The proof ran for 100 seconds with only
+about 1\,800 rule applications, and one open goal had grown to 258\,MB of nested conditional
+terms.
+
+Two remedies avoid such equations: defining the new contents by a comprehension over the array,
+and chaining permutation facts by transitivity (as in \code|removeAtPerm|). For the same reason,
+the lemma \code|insertPerm| quantifies over the two halves of \code|elems|.
+
+\subsubsection{Integer ranges are not free}
+
+Under \Java semantics, every quantifier over \code|int| carries a range guard, and every
+\code|int| operation in code may overflow. This had three consequences:
+\begin{itemize}
+  \item Writing \code|nb - 1| or \code|t + 1| in code makes \KeY split on overflow. Small helpers
+    \code|dec| and \code|inc| with exact contracts, such as
+    \code|(\bigint) \result == (\bigint) v - 1| under \code|0 < v|, avoid the split.
+  \item Under \code|NON_LIN_ARITH_NONE|, \KeY never expands the predicate \code|inRangeInt|. A call
+    that passes a \emph{field} as an \code|int| argument, such as \code|dec(nb)|, then cannot be
+    proved, because the range of the field's value is not known. Helpers that read the field
+    themselves (\code|nbDec()|, \code|nbInc()|, and \code|npInc()| in \cref{lst:splitwrite})
+    avoid the argument. Explicit facts such as \code|nb <= Integer.MAX_VALUE| appear in the
+    invariant for the same reason.
+  \item The \KeY version we use does not know that the elements of an \code|int[]| lie in the
+    32-bit range: it cannot prove \code|a[i] <= Integer.MAX_VALUE|. The result of an \code|int|
+    method does carry that range, so \code|QuickHeap| reads the bottom bucket through the
+    one-line method \code|dataAt(i)|.
+\end{itemize}
+
+\subsubsection{Frames, freshness, and field identity}
+
+Three observations concern frames:
+\begin{itemize}
+  \item \code|grow| in \code|ClassicQuickHeap| reallocates both arrays and must ensure
+    \code|\fresh(a) && \fresh(s)|. Without this, the frame of \code|push| cannot absorb the
+    writes of \code|sift| into the new arrays, because that frame mentions the elements of the
+    \emph{old} arrays.
+  \item After a call whose frame contains \code|bucketCap[*]|, \KeY may not see that the field
+    \code|bucketCap| itself is unchanged. An explicit postcondition such as
+    \code|bucketCap == \old(bucketCap)| fixes this (see \code|splitFields| in
+    \cref{lst:splitwrite}).
+  \item The loop invariant of \code|drainBottom| had four clauses of the form ``this array is the
+    old one or a fresh one''. The three bucket arrays always grow together, so we grouped the
+    clauses by allocation into two. This cut the prover's case splits from 16 to 4.
+\end{itemize}
+
+\subsubsection{One specification case}
+
+A method with several \code|also| cases is used through a combined contract, and the caller must
+establish the large precondition once per case. A single case with all postconditions worked
+better for internal steps. The public \code|pop| keeps its two cases, which are proved as
+separate rows.
+
+\subsubsection{Per-row strategy settings}
+
+No single strategy profile closes all rows; some rows close only with \code|NON_LIN_ARITH_NONE|,
+others only without it. The base profile closes \statClassicDefault{} of the
+\statClassicRows{} rows of \code|ClassicQuickHeap|, but only \statSimdDefault{} of the
+\statSimdRows{} rows of \code|QuickHeap|. Among the \code|QuickHeap| rows:
+\begin{itemize}
+  \item 106 use \code|NON_LIN_ARITH_NONE|;
+  \item 127 delay or switch off class axioms;
+  \item 39 use \code|QUANTIFIERS_NON_SPLITTING_WITH_PROGS|, which is needed where a pre-state
+    quantifier must be instantiated with a term from the program;
+  \item 3 use \code|QUANTIFIERS_INSTANTIATE|;
+  \item 5 need a step budget of two million, and 6 need a larger JVM heap.
+\end{itemize}
+A settings sweep chose a closing configuration for each row. An early measurement on
+\code|growBucketArray| shows how strong the effect is: depending on the settings in the load
+file, the same obligation left 129, 74, 34, or 4 open goals. These options only steer the search,
+so varying them per row does not affect soundness.
+
+\subsubsection{A tool crash}
+
+Ghost local variables of type \code|\bigint| crash the \KeY build we use with a
+\code|ClassCastException|. Ghost \code|\seq| locals work, so all ghost locals in the code are
+sequences.
+
+\subsection{Deterministic Proof Search}
+\label{sec:determinism}
+With the JVM's default settings, \KeY's automatic proof search was not deterministic. The same
+obligation, with the same settings and the same \KeY build, closed in one JVM and stopped with
+open goals in the next. The seeded constructor of \code|QuickHeap| closed in about three runs out
+of four, and \code|bump| (a step of \code|push|) in about one out of four. Turning off \KeY's
+parallel prover changed nothing.
+
+The variation comes from the iteration order of identity-hashed collections inside \KeY, which
+depends on the identity hashes that the JVM assigns to objects. With a constant identity hash
+(\code|-XX:+UnlockExperimentalVMOptions -XX:hashCode=2|), every repeated run of a row took the
+same path and gave the same result. The price is speed. Every identity-hashed map degrades to a
+single collision list, which made the large rows about $1.3\times$ to $4\times$ slower.
+
+The gate uses this option by default. Rows that run into a time limit can still depend on machine
+load, and the retries cover that case. Proof instability is well known for SMT-based
+verifiers~\cite{ZhouEtAl2023Mariposa,LeinoPitClaudel2016}. Here it originates in the prover's own
+data structures, and a JVM option suffices to remove it.
+
+The JVM itself caused one more incident. On one occasion, every running \KeY JVM on the build
+machine crashed at once with \code|SIGBUS|. The JVM maps its performance counters from
+\code|/tmp/hsperfdata_<user>|, and that directory had been emptied, most likely by a cleanup of
+\code|/tmp|. The gate now runs \KeY with \code|-XX:-UsePerfData|. It also gives each run its own
+temporary directory, because \KeY leaves large translation dumps there.
+
+\subsection{Two Soundness Incidents}
+\label{sec:incidents}
+Twice during the project, the pipeline reported results that were not proofs. We report both
+because they are easy to repeat.
+
+\subparagraph*{Empty proofs.} The first pipeline used \KeY's command-line mode. It counted a row
+as proved if the process exited with status $0$ and wrote a proof file. That mode, however, exits
+with status $0$ and writes a file even when the proof is not closed. Every proof file accepted in
+this way turned out to be a shell of a few kilobytes: settings and the obligation, but \emph{zero}
+proof steps. Every row marked as closed at that time was therefore unverified. Since then, the
+gate uses \KeY's \code|Proof.closed()| through a client that reports it explicitly. The client
+also selects obligations by canonical name instead of by position in a list.
+
+\subparagraph*{Unsound user rules.} For several weeks, the load file contained a small layer of
+user-defined taclets with range facts about division, remainder, and the unsigned shift. Two of
+them were false:
+\begin{itemize}
+  \item \code|jmod_ge_zero| ($m \ge 1 \Rightarrow 0 \le \mathit{jmod}(x, m)$) does not hold for
+    \KeY's \code|jmod|, which is \Java's \code|%| and negative for a negative dividend;
+  \item \code|unsigned_shift_non_negative| is false for a shift distance of $0$.
+\end{itemize}
+With the layer loaded, \KeY closed the false contract
+\code|requires -3 < x && x < 0; ensures x % 3 >= 0;|. We removed the layer, and since then no
+row uses user rules. The rows that had needed the layer were re-proved by other means. The random
+index uses \code|Math.floorMod| (\cref{sec:intsem}), non-linear arithmetic uses \KeY's own rules,
+and the pivot order is stated pairwise.
+
+Both incidents teach the same lesson. The trusted part of a verification effort includes the
+pipeline. To keep it small, let the verifier itself decide closure, and forbid custom rules.
+
+\subsection{Results and Statistics}
+\label{sec:results}
+\Cref{tab:summary} summarises the final state of the gate; the full table is in \cref{app:table}.
+All \statAllRows{} rows close. The first full gate run after the last part of the \code|pop| chain
+was merged used deterministic search, a time limit of 1\,800\,s and a 6\,GB heap per row, and 64
+rows in parallel. It closed 231 rows on the first attempt. The remaining row, the lemma
+\code|splitBelow|, stayed open under the setting the sweep had chosen for it (NL+DEL). With
+DEL+WP it closes in 34\,s, confirmed in two runs, and the row now uses that setting. The
+statistics in this paper include that re-run.
+
+\begin{table}[t]
+  \centering
+  \caption{Summary of the gate. Times are wall-clock seconds per row, summed over the rows, which
+    ran in parallel with a constant identity hash. Proof nodes are rule applications in the saved
+    proofs.}
+  \label{tab:summary}
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    & \texttt{ClassicQuickHeap} & \texttt{QuickHeap} \\
+    \midrule
+    gate rows closed                  & \statClassicClosed{} of \statClassicRows{} & \statSimdClosed{} of \statSimdRows{} \\
+    sum of row times (s)              & \statClassicSecs{} & \statSimdSecs{} \\
+    median row time (s)               & \statClassicMedianSecs{} & \statSimdMedianSecs{} \\
+    rows $\le 10$\,s / $> 60$\,s      & \statClassicWithin{} / \statClassicAbove{} & \statSimdWithin{} / \statSimdAbove{} \\
+    longest row (s)                   & \statClassicLongestRow{} (\statClassicLongestSecs{}) & \statSimdLongestRow{} (\statSimdLongestSecs{}) \\
+    proof nodes                       & \statClassicNodes{} & \statSimdNodes{} \\
+    branches                          & \statClassicBranches{} & \statSimdBranches{} \\
+    contract applications             & \statClassicContracts{} & \statSimdContracts{} \\
+    rows with base settings           & \statClassicDefault{} & \statSimdDefault{} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Summed over all rows, the proofs take about \statAllHours{} hours of wall time
+(\statClassicHours{}\,h for \code|ClassicQuickHeap| and \statSimdHours{}\,h for \code|QuickHeap|)
+and \statAllNodes{} proof nodes. The effort is very uneven (\cref{fig:stats}). Half of the
+\code|QuickHeap| rows close in at most \statSimdMedianSecs{} seconds, while five rows take more
+than ten minutes each:
+\begin{itemize}
+  \item \code|splitWrite| (\statSimdLongestSecs{}\,s),
+  \item \code|bump| (973\,s),
+  \item \code|drainBottom| (795\,s),
+  \item \code|splitFields| (777\,s),
+  \item \code|drainStep| (678\,s).
+\end{itemize}
+These are the steps where many facts about the old state meet a state change. The public
+methods themselves are cheap: \code|push| and \code|pop| of \code|QuickHeap| close in 20\,s and
+10\,s, because contracts summarise everything below them.
+
+\begin{figure}[t]
+  \centering
+  \input{figures/stats-plot}
+  \caption{Runtime and proof size of every gate row (log-log). Runtimes are whole seconds, so
+    the marks form vertical stripes, and rows that took less than one second are drawn at one
+    second.}
+  \label{fig:stats}
+\end{figure}
+
+\subparagraph*{History.} The project ran from 2026-11-11 to 2026-12-20:
+\begin{itemize}
+  \item It started with \code|QuickHeap| alone. In the following weeks, the gate was made honest
+    (\cref{sec:incidents}), the bucket storage became the flat arena, and about half of the rows
+    closed with the help of the user rules that were later found unsound.
+  \item \code|ClassicQuickHeap| was added on 2026-12-16 and fully verified the next day, first
+    with \KeY's overflow-ignoring semantics and then with \Java semantics.
+  \item Its techniques carried over. \code|QuickHeap| was re-specified over a ghost sequence on
+    2026-12-18, and its \code|push| path closed the same day. The \code|pop| chain closed on
+    2026-12-20.
+\end{itemize}
+
+\subsection{Threats to Validity and Trust Base}
+The proofs cover functional correctness and termination of all methods; every loop has a
+\code|decreases| clause. They do not cover the following:
+\begin{itemize}
+  \item \emph{Running time.} The expected $O(\log m)$ amortised cost is not specified.
+  \item \emph{The trust base.} We trust \KeY 3.1.0-dev and the \code|key-cli| client. The client
+    is an opaque binary whose source is not part of the repository; its hash is recorded. We
+    also trust the library contract of \code|Math.floorMod| that ships with \KeY.
+  \item \emph{Randomness.} The pivot choice is verified only to be in range. Any choice is
+    correct, so the proofs do not depend on the quality of the generator.
+\end{itemize}
+
+\subparagraph*{Specification adequacy.} A proof is only as good as the contracts it proves. The
+public contracts are short and state the full priority-queue behaviour (\cref{sec:spec}), so we
+consider them easy to review. In addition, 94 JUnit tests exercise both classes. Among them are
+differential tests against \code|java.util.PriorityQueue|, which check the class invariant
+reflectively after every operation. The build enforces 100\% branch coverage of the production
+code.
+
+% ---------------------------------------------------------------------------------------------
+\section{Related Work}
+\label{sec:related}
+\subparagraph*{QuickHeaps.} Incremental quicksort and the QuickHeap were introduced by Paredes and
+Navarro~\cite{ParedesNavarro2006,NavarroParedes2010}, building on Hoare's quickselect and
+quicksort~\cite{Hoare1961Find,Hoare1962Quicksort}. Breitling, Groot Koerkamp and Williams
+revisited the design with a separate pivot array, one buffer per bucket, and SIMD
+partitioning~\cite{BreitlingGrootKoerkampWilliams2026}. We are not aware of a previous
+mechanised verification of a QuickHeap or of incremental quicksort.
+
+\subparagraph*{Verification of standard-library code with KeY.} \KeY has been used in several
+case studies on real-world \Java code:
+\begin{itemize}
+  \item Beckert et al.\ proved the dual-pivot quicksort of the JDK
+    correct~\cite{BeckertSchifflSchmittUlbrich2017}.
+  \item De Gouw et al.\ found a bug in the TimSort implementation of OpenJDK while trying to
+    verify it~\cite{deGouwEtAl2015TimSort}, and later verified a fixed
+    version~\cite{deGouwEtAl2019JAR}.
+  \item Hiep et al.\ verified OpenJDK's \code|LinkedList|~\cite{HiepEtAl2020LinkedList}.
+  \item Beckert et al.\ verified an efficient in-place parallel sorter~\cite{BeckertEtAl2024Sorter}.
+\end{itemize}
+Like these studies, ours verifies existing algorithms in executable \Java and proves permutation
+properties of arrays. It differs in its subject, a priority queue whose invariant couples all
+elements to a stack of pivots. It also puts more weight on the reproducibility and soundness of a
+fully automatic gate.
+
+\subparagraph*{Verified sorting and priority queues in other systems.} Lammich verified efficient
+implementations of introsort and pdqsort in Isabelle/HOL~\cite{Lammich2020Introsort}. Nipkow and
+Brinkop verified the amortised complexity of several data structures, including skew heaps and
+pairing heaps~\cite{NipkowBrinkop2019}. Lammich and Nipkow verified priority search trees and
+their use in Prim's and Dijkstra's algorithms~\cite{LammichNipkow2019}. These functional
+developments also verify running time, which we do not. Auto-active verifiers such as
+Why3~\cite{FilliatrePaskevich2013}, Dafny~\cite{Leino2010Dafny}, and
+VerCors~\cite{BlomEtAl2017VerCors} are routinely used for array-based heaps and sorting
+algorithms.
+
+\subparagraph*{Quantifier instantiation and proof stability.} Many of our lessons concern
+quantifier instantiation. Trigger-based instantiation goes back to the Simplify
+prover~\cite{DetlefsNelsonSaxe2005}. Leino and Pit-Claudel studied how trigger selection affects
+the stability of verifiers~\cite{LeinoPitClaudel2016}. Mariposa measured how often small,
+semantics-preserving changes make SMT-based proofs fail~\cite{ZhouEtAl2023Mariposa}. Our
+observation of nondeterminism caused by identity hashing inside the prover complements these
+studies.
+
+% ---------------------------------------------------------------------------------------------
+\section{Conclusion}
+\label{sec:concl}
+We verified two QuickHeap implementations in \Java with \JML and \KeY. For both, \code|push| and
+\code|pop| satisfy functional multiset contracts under \Java's integer semantics. All
+\statAllRows{} proof obligations close automatically, with \KeY's standard rules only, in a gate
+that re-proves everything from scratch. The specifications are short; the effort lies in the
+decomposition of the proofs. Our main lessons are:
+\begin{itemize}
+  \item a global invariant is best split into named predicates that stay folded;
+  \item each state change should be a small step, preceded by lemmas that state facts in exactly
+    the syntactic form needed later;
+  \item the verification pipeline belongs to the trusted base, including closure checks, custom
+    rules, and the determinism of proof search, and must be checked as carefully as the
+    specification.
+\end{itemize}
+
+Future work includes:
+\begin{itemize}
+  \item verifying the expected running time;
+  \item a generic version over \code|Comparable| keys;
+  \item the SIMD-style partitioning of the SimdQuickHeap;
+  \item more stable proof search, so that fewer rows need their own strategy settings;
+  \item making many lemma methods unnecessary by improving \KeY's quantifier instantiation for the
+    patterns we met: sum indices, normalised guards, and the combination of quantified facts.
+\end{itemize}
+
+% ---------------------------------------------------------------------------------------------
+\bibliographystyle{plainurl}
+\bibliography{references}
+
+\appendix
+\section{Every Proof Obligation}
+\label{app:table}
+The table lists every row of the gate with the statistics of its closed proof. The data are
+generated by \code|paper/gen-data.py| from the gate's summary and the saved proofs. The row id names the method (with the prefix \texttt{classic-} for \texttt{ClassicQuickHeap} and
+a suffix \texttt{-def} or \texttt{-accessible} for the definition or the dependency clause of a
+model predicate); \emph{params} gives its parameter types. The other columns are:
+\begin{itemize}
+  \item \emph{kind}: N = normal-behaviour contract, E = exceptional-behaviour contract,
+    M = well-definedness of a model predicate, D = dependency (\code|accessible|) clause.
+  \item \emph{s}: wall-clock seconds in the gate run, with many rows in parallel and a constant
+    identity hash. It varies with machine and load.
+  \item \emph{nodes}: proof-tree nodes, one per rule application. A ``one step simplification''
+    node bundles many rewrites and counts once.
+  \item \emph{br.}: branches, i.e.\ branch labels in the proof tree.
+  \item \emph{contr.}: applications of method contracts.
+  \item \emph{loops}: applications of loop invariants.
+  \item \emph{settings}: per-row overrides of the base profile:
+    \begin{itemize}
+      \item NL = \code|NON_LIN_ARITH_NONE|;
+      \item DEL = \code|CLASS_AXIOM_DELAYED|, OFF = \code|CLASS_AXIOM_OFF|;
+      \item WP = \code|QUANTIFIERS_NON_SPLITTING_WITH_PROGS|,
+        INST = \code|QUANTIFIERS_INSTANTIATE|;
+      \item 2M = a step budget of two million rule applications, 16g = a JVM heap of 16\,GB.
+    \end{itemize}
+\end{itemize}
+
+{\scriptsize\setlength{\tabcolsep}{1.5pt}
+\begin{longtable}{@{}l@{\hspace{2pt}}l c r r r r r l@{}}
+  \toprule
+  row & params & kind & s & nodes & br. & contr. & loops & settings\\
+  \endfirsthead
+  \toprule
+  row & params & kind & s & nodes & br. & contr. & loops & settings\\
+  \endhead
+  \midrule
+  \multicolumn{9}{r}{\emph{continued on next page}}\\
+  \endfoot
+  \bottomrule
+  \endlastfoot
+  \inputrows{generated/appendix-table.tex}
+\end{longtable}}
+
+\end{document}

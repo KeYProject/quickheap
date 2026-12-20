@@ -1,0 +1,59 @@
+% Call tree of QuickHeap.push (the proof decomposition). Same conventions as pop-tree.tex:
+% every box is a gate row; numbers are the row's runtime in the full gate run (seconds);
+% solid = changes the state, dashed = no state change, circular arrow = contains a loop.
+\begin{tikzpicture}[
+    font=\footnotesize,
+    tn/.style={anchor=west,draw,rounded corners=1.5pt,inner xsep=2.5pt,inner ysep=1.6pt,
+               fill=black!3,minimum height=0.36cm},
+    lem/.style={tn,dashed,draw=black!45,fill=white,text=black!75},
+    edge/.style={draw=black!45,line width=0.5pt},
+  ]
+  \def\ind{0.42}\def\rowh{0.46}
+  \newcommand{\T}[6]{%
+    \node[#6] (#1) at ({#3*\ind+\xo},{-#4*\rowh}) {#5};
+    \draw[edge] ($(#2.south west)+(0.16,0)$) |- (#1.west);}
+  \newcommand{\s}[1]{\,{\scriptsize\textcolor{black!55}{#1\,s}}}
+  \newcommand{\hs}[1]{\,{\scriptsize\textbf{\textcolor{qorange!85!black}{#1\,s}}}}
+  \newcommand{\lp}{\,$\circlearrowleft$}
+  \newcommand{\m}[1]{\texttt{#1}}
+
+  % ---------------- left column ----------------
+  \def\xo{0}
+  \node[tn] (push) at (0,0) {\m{push}\s{20}};
+  \T{cl}{push}{1}{1}{\m{classify}\lp\s{281}}{tn}
+  \T{ab}{push}{1}{2}{\m{appendToBucket}\s{143}}{tn}
+  \T{gba}{ab}{2}{3}{\m{growBucketArray}\hs{311}}{tn}
+  \T{g1}{gba}{3}{4}{\m{invParts}, \m{layoutPre}}{lem}
+  \T{bl}{gba}{3}{5}{\m{buildLayout}\s{9}}{tn}
+  \T{tw}{bl}{4}{6}{\m{twice}}{lem}
+  \T{lay}{bl}{4}{7}{\m{layout}\lp\hs{380}}{tn}
+  \T{ll}{bl}{4}{8}{\m{layoutLemma}\hs{492}}{lem}
+  \T{cap}{gba}{3}{9}{\m{copyAllPre}}{lem}
+  \T{ca}{gba}{3}{10}{\m{copyAll}\lp\s{40}}{tn}
+  \T{cbk}{ca}{4}{11}{\m{copyBucket}\lp\s{12}}{tn}
+  \T{rc}{gba}{3}{12}{\m{recouple}, \m{installPre}}{lem}
+  \T{ins}{gba}{3}{13}{\m{install}\s{75}}{tn}
+  \T{sa}{ab}{2}{14}{\m{splitAt}\s{2}}{lem}
+  \T{ip}{sa}{3}{15}{\m{insertPerm}}{lem}
+  \T{asref}{ab}{2}{16}{\m{appendStep}\hs{507}\enspace$\rightarrow$ right}{tn}
+
+  % ---------------- right column ----------------
+  \def\xo{6.3}
+  \node[tn] (as) at (\xo,0) {\m{appendStep}\hs{507}};
+  \T{sf}{as}{1}{1}{\m{slotFree}}{lem}
+  \T{st}{as}{1}{2}{\m{storeAt}\s{3}}{tn}
+  \T{bf}{as}{1}{3}{\m{bucketFacts}}{lem}
+  \T{bu}{as}{1}{4}{\m{bump}\hs{973}}{tn}
+  \T{bl1}{bu}{2}{5}{\m{offFacts}, \m{floorX}, \m{offMono}}{lem}
+  \T{bl2}{bu}{2}{6}{\m{floorsShift}, \m{offLen}, \m{floorsIns}}{lem}
+
+  % ---------------- legend ----------------
+  \node[anchor=north west,draw=black!30,rounded corners=2pt,inner sep=4pt,font=\scriptsize,align=left]
+    at (\xo,{-8.2*\rowh}) {%
+    \tikz[baseline=-0.6ex]\node[tn,font=\scriptsize,minimum height=0pt,anchor=center]{\m{m}};\ changes the state\\[3pt]
+    \tikz[baseline=-0.6ex]\node[lem,font=\scriptsize,minimum height=0pt,anchor=center]{\m{m}};\ no state change (lemma or query:\\
+      \hspace*{2.2em}\texttt{assignable \textbackslash strictly\_nothing})\\[3pt]
+    $\circlearrowleft$\enspace method contains a loop\\[1pt]
+    \textcolor{black!55}{$n$\,s}\enspace runtime of the gate row;
+    \textbf{\textcolor{qorange!85!black}{bold}}: $\ge 300$\,s};
+\end{tikzpicture}

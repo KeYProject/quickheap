@@ -1,0 +1,42 @@
+% Call tree of ClassicQuickHeap.push and .pop (the proof decomposition). Same conventions as
+% pop-tree.tex: every box is a gate row; numbers are the row's runtime in the full gate run
+% (seconds); solid = changes the state, dashed = no state change, circular arrow = loop.
+\begin{tikzpicture}[
+    font=\footnotesize,
+    tn/.style={anchor=west,draw,rounded corners=1.5pt,inner xsep=2.5pt,inner ysep=1.6pt,
+               fill=black!3,minimum height=0.36cm},
+    lem/.style={tn,dashed,draw=black!45,fill=white,text=black!75},
+    edge/.style={draw=black!45,line width=0.5pt},
+  ]
+  \def\ind{0.42}\def\rowh{0.46}
+  \newcommand{\T}[6]{%
+    \node[#6] (#1) at ({#3*\ind+\xo},{-#4*\rowh}) {#5};
+    \draw[edge] ($(#2.south west)+(0.16,0)$) |- (#1.west);}
+  \newcommand{\s}[1]{\,{\scriptsize\textcolor{black!55}{#1\,s}}}
+  \newcommand{\lp}{\,$\circlearrowleft$}
+  \newcommand{\m}[1]{\texttt{#1}}
+
+  % ---------------- push ----------------
+  \def\xo{0}
+  \node[tn] (push) at (0,0) {\m{push}\s{53}};
+  \T{gr}{push}{1}{1}{\m{grow}\lp\s{56}}{tn}
+  \T{si}{push}{1}{2}{\m{sift}\lp\s{76}}{tn}
+  \T{ss}{si}{2}{3}{\m{siftStep}\s{288}}{tn}
+  \T{ssl}{ss}{3}{4}{\m{orderAt}\s{3}, \m{pivotsDistinct}\s{2}}{lem}
+  \T{sw}{ss}{3}{5}{\m{swap}\s{5}}{tn}
+  \T{sd}{si}{2}{6}{\m{siftDone}\s{192}}{lem}
+  \T{sdo}{sd}{3}{7}{\m{orderAt}}{lem}
+
+  % ---------------- pop ----------------
+  \def\xo{6.3}
+  \node[tn] (pop) at (\xo,0) {\m{pop}\lp\s{167}};
+  \T{ri}{pop}{1}{1}{\m{randomIndex}\s{88}}{tn}
+  \T{pf}{pop}{1}{2}{\m{pivotFacts}\s{14}}{lem}
+  \T{pa}{pop}{1}{3}{\m{partition}\s{280}}{tn}
+  \T{psw}{pa}{2}{4}{\m{swap}}{tn}
+  \T{lo}{pa}{2}{5}{\m{lomuto}\lp\s{57}}{tn}
+  \T{losw}{lo}{3}{6}{\m{swap}}{tn}
+  \T{pp}{pop}{1}{7}{\m{pushPivot}\s{49}}{tn}
+  \T{rm}{pop}{1}{8}{\m{removeMin}\s{46}}{tn}
+  \T{rml}{rm}{2}{9}{\m{pivotFacts}, \m{contentsAsSeq}\s{8}}{lem}
+\end{tikzpicture}

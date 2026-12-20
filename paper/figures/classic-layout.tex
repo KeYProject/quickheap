@@ -1,0 +1,37 @@
+% ClassicQuickHeap: one array a, live region a[first..last), pivot positions on the stack s.
+% Three states of one pop(): (a) before, (b) after one partition round, (c) after removeMin.
+\begin{tikzpicture}[x=0.66cm,y=1cm,font=\small]
+  % #1 = y, #2 = list of index/value/style
+  \newcommand{\classicrow}[2]{%
+    \foreach \i/\v/\s in {#2} {
+      \node[qcell,\s] at (\i,#1) {\v};
+    }
+  }
+  % indices
+  \foreach \i in {0,...,11} { \node[font=\scriptsize\ttfamily,text=black!60] at (\i,0.55) {\i}; }
+
+  % (a) before pop
+  \node[anchor=east] at (-0.8,0) {(a)};
+  \classicrow{0}{0/{}/dead,1/3/,2/1/,3/4/,4/2/,5/5/piv,6/8/,7/6/,8/9/piv,9/12/,10/10/,11/{}/free}
+  \draw[decorate,decoration={brace,mirror,amplitude=4pt}] (0.6,-0.4) -- (4.4,-0.4)
+    node[midway,below=4pt,font=\scriptsize] {bottom segment \texttt{a[first..s[ns-1])}};
+  \node[anchor=west,font=\scriptsize] at (12,0.12) {\texttt{s} $=\langle 8, 5\rangle$, \texttt{ns} $=2$};
+  \node[anchor=west,font=\scriptsize] at (12,-0.25) {\texttt{first} $=1$, \texttt{last} $=11$};
+
+  % (b) after partition around 3 and pushPivot(3)
+  \node[anchor=east] at (-0.8,-1.7) {(b)};
+  \classicrow{-1.7}{0/{}/dead,1/2/,2/1/,3/3/piv,4/4/,5/5/piv,6/8/,7/6/,8/9/piv,9/12/,10/10/,11/{}/free}
+  \node[anchor=west,font=\scriptsize] at (12,-1.58) {\texttt{s} $=\langle 8, 5, 3\rangle$, \texttt{ns} $=3$};
+  \node[anchor=west,font=\scriptsize] at (12,-1.95) {partition \texttt{a[1..5)} around $3$};
+
+  % (c) after the second round (pivot 1 lands at first) and removeMin
+  \node[anchor=east] at (-0.8,-3.2) {(c)};
+  \classicrow{-3.2}{0/{}/dead,1/1/dead,2/2/,3/3/piv,4/4/,5/5/piv,6/8/,7/6/,8/9/piv,9/12/,10/10/,11/{}/free}
+  \node[anchor=west,font=\scriptsize] at (12,-3.08) {\texttt{s} $=\langle 8, 5, 3\rangle$, \texttt{first} $=2$};
+  \node[anchor=west,font=\scriptsize] at (12,-3.45) {\texttt{pop()} returns $1$};
+
+  % separation property of one pivot
+  \draw[->,thick,black!70] (8,-3.75) -- (8,-3.5);
+  \node[font=\scriptsize,align=center,anchor=north] at (8,-3.72)
+    {left $\le 9 \le$ right};
+\end{tikzpicture}

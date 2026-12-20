@@ -1,0 +1,35 @@
+% QuickHeap.pop: one round of drainBottom on the bottom bucket (partition + split).
+\begin{tikzpicture}[x=0.72cm,y=1cm,font=\small]
+  % before
+  \node[anchor=east] at (-0.8,0) {(a)};
+  \foreach \i/\v/\s in {0/{\ldots}/bB,1/{}/fB,2/3/bC,3/1/bC,4/4/bC,5/2/bC,6/0/bC,7/{}/fC} {
+    \node[qcell,minimum size=0.72cm,\s] at (\i,0) {\v};
+  }
+  \node[font=\scriptsize\ttfamily,above] at (2,0.34) {base};
+  \draw[decorate,decoration={brace,amplitude=4pt}] (1.6,0.75) -- (7.4,0.75)
+    node[midway,above=4pt,font=\scriptsize] {bottom bucket $nb-1$: \texttt{lens} $=5$, \texttt{bucketCap} $=6$};
+  \draw[->,black!70] (5.6,-0.8) -- (5.1,-0.37);
+  \node[font=\scriptsize,anchor=west] at (5.5,-0.85) {random pivot $p = 2$ (\texttt{pidx} $=3$)};
+  \node[anchor=west,font=\scriptsize] at (8,0.1) {\texttt{pivots} $= [\ldots, 9]$, \texttt{np}};
+
+  % partition into kept / moved (fresh arrays b and moved)
+  \node[anchor=west,font=\scriptsize,align=left] at (5.5,-1.6) {%
+    \texttt{partition}: \texttt{b} $=[3,4,2]$ (kept, $\ge p$),\\
+    \texttt{moved} $=[1,0]$ ($< p$, or $= p$ after \texttt{pidx})};
+
+  % after
+  \node[anchor=east] at (-0.8,-2.9) {(b)};
+  \foreach \i/\v/\s in {0/{\ldots}/bB,1/{}/fB,2/3/bC,3/4/bC,4/2/bC,5/1/bD,6/0/bD,7/{}/gap} {
+    \node[qcell,minimum size=0.72cm,\s] at (\i,-2.9) {\v};
+  }
+  \draw[decorate,decoration={brace,mirror,amplitude=4pt}] (1.6,-3.3) -- (4.4,-3.3)
+    node[midway,below=4pt,font=\scriptsize,align=center] {kept part\\keys in $[2,9]$};
+  \draw[decorate,decoration={brace,mirror,amplitude=4pt}] (4.6,-3.3) -- (6.4,-3.3)
+    node[midway,below=4pt,font=\scriptsize,align=center] {new bottom\\keys $\le 2$};
+  \node[anchor=west,font=\scriptsize,align=left] at (8,-2.75) {%
+    \texttt{pivots} $= [\ldots, 9, 2]$, \texttt{np} and \texttt{nb} grow by one;\\
+    the kept part is now bucket $nb-2$;\\
+    \texttt{elems} $= \texttt{pPre} \mathbin{+\!\!+} \texttt{pKept} \mathbin{+\!\!+} \texttt{pMoved}$};
+  \node[font=\scriptsize,text=black!60,above] at (7,-2.6) {abandoned};
+  \draw[->,thick,black!60] (3,-0.5) to node[left,font=\scriptsize] {\texttt{splitBottom}} (3,-2.55);
+\end{tikzpicture}
