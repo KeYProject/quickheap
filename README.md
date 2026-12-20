@@ -6,7 +6,7 @@ This repository holds two QuickHeap priority queues over primitive `int` keys, a
 | Class | Layout | Verification |
 |-------|--------|--------------|
 | [`ClassicQuickHeap`](src/main/java/edu/kit/quickheap/ClassicQuickHeap.java) | original Navarro &amp; Paredes layout (*Algorithmica* 57:585–620, 2010): one array, a stack of pivot positions, in-place swaps | **fully verified: 24 of 24 contracts closed**, including the functional contracts of `push` and `pop` |
-| [`QuickHeap`](src/main/java/edu/kit/quickheap/QuickHeap.java) | *scalar SimdQuickHeap* layout (Breitling / Groot Koerkamp / Williams, ESA 2026, arXiv:2604.25681): flat bucket arena | partial: 99 of 101 gate rows closed; **`push` is verified** (full functional contract, every step closed); in `pop`, only `splitBottom` and `drainBottom` are open |
+| [`QuickHeap`](src/main/java/edu/kit/quickheap/QuickHeap.java) | *scalar SimdQuickHeap* layout (Breitling / Groot Koerkamp / Williams, ESA 2026, arXiv:2604.25681): flat bucket arena | **`push` and `pop` verified on the working copy**: every step closes in two runs each; merged into `src` and the gate on 2026-12-20 (208 `QuickHeap` rows), full gate confirmation pending |
 
 **`ClassicQuickHeap` is the verified implementation.** Its abstract state is a ghost sequence
 `elems` of the stored keys:
@@ -245,19 +245,23 @@ are from the last gate run over all `QuickHeap` rows (2026-12-19, deterministic 
 | `removePivot` and its steps (`removeFacts`, `removeTail`, `removeAt`, `bottomShift`, `bottomShiftK`, `extendK`, `inc`) and the permutation lemmas (`removeAtPerm`, `selfSplitPerm`, `midPermAt`, `pwPerm`, `extMid`, `permMid`) | ✅ closed (`removeAt` takes about 5 minutes) |
 | `bottomBound`, `geBottom`, `sliceAt`, `belowBottom`, `sepBottom`, `removeMin` | ✅ closed |
 | model predicates (definitions and dependency clauses), `accessible \inv` | ✅ closed |
-| `splitBottom`, `drainBottom` | ❌ open |
+| `splitBottom`, `drainBottom` and their steps (`splitPrep`, `splitSet`, `splitWrite`, `splitArena`, `splitFields`, `drainStep`, `drainFinish`, `takeMin`, `makeRoom`, `ensureRoom`, the post lemmas, …) | ✅ closed on the working copy (two runs each); merged 2026-12-20, full gate run pending |
 
 What this means:
 
 * **`push` is verified end to end**: its functional contract and every step under it close.
-* **`pop` is verified except for two steps.** Its contract, both ways the bottom bucket can yield
+* **`pop`, status before the 2026-12-20 merge: verified except for two steps.** Its contract, both ways the bottom bucket can yield
   the minimum (`takeLast`: the bucket holds one key; `removePivot`: the partition moved nothing)
   and everything under them close. Open are `splitBottom`, the step that turns a partitioned
   bottom bucket into two buckets, and `drainBottom`, the loop that calls it. Until they close,
   the functional contract of `pop` is not verified end to end.
-* **Work in progress on `splitBottom`/`drainBottom` (status 2026-12-20, not yet in `src` or
-  in the gate).** On a working copy, **every step under both rows now closes**, each in two
-  runs; the change still has to be merged into `src` and the gate:
+* **`splitBottom`/`drainBottom` (2026-12-20): merged into `src` and the gate.** On the working
+  copy **every step under both rows closes**, each in two runs. The merge also added gate rows
+  for every lemma, predicate and dependency clause of the new code (208 `QuickHeap` rows in all;
+  a settings sweep found a closing configuration for each), removed ten unused lemmas, and
+  changed two tested behaviours (pivot growth to `2n + 1`; the private `partition` takes the
+  bound above the bottom bucket as a fifth argument). The first full gate run on the merged
+  code is in progress; this README is updated with its result.
   * **`drainBottom` closes** (two runs, 802 s and 982 s), with class axioms switched off for the
     row (`CLASS_AXIOM_OFF`, sound: it only withholds rules). This needed:
     * the loop body moved into a helper `drainStep()` (closes, about 10 minutes), with its second

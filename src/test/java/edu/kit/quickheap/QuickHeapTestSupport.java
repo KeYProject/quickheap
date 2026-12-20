@@ -101,8 +101,8 @@ final class QuickHeapTestSupport {
 
     static int partition(QuickHeap h, int[] b, int len, int pidx, int[] moved) {
         try {
-            return (int) privateMethod("partition", int[].class, int.class, int.class, int[].class)
-                    .invoke(h, b, len, pidx, moved);
+            return (int) privateMethod("partition", int[].class, int.class, int.class, int[].class, int.class)
+                    .invoke(h, b, len, pidx, moved, Integer.MAX_VALUE);
         } catch (ReflectiveOperationException e) {
             throw new AssertionError(e);
         }

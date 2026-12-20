@@ -165,7 +165,7 @@ class QuickHeapGrowthTest {
 
         assertEquals(20, h.pop());
 
-        assertEquals(4, h.pivots.length);
+        assertEquals(5, h.pivots.length);
         assertEquals(200, h.pivots[0]);
         assertEquals(100, h.pivots[1]);
         assertEquals(8, h.bucketStart.length);
@@ -196,6 +196,6 @@ class QuickHeapGrowthTest {
 
         QuickHeapTestSupport.growPivotCapacity(h);
 
-        assertArrayEquals(new int[] { 90, 80, 70, 0, 0, 0 }, h.pivots);
+        assertArrayEquals(new int[] { 90, 80, 70, 0, 0, 0, 0 }, h.pivots);
     }
 }

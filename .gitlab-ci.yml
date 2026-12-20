@@ -64,7 +64,7 @@ verify:
     - apt-get update -qq
     - apt-get install -y -qq python3
   script:
-    - KEY_MAX_STEPS=150000 KEY_GUARD_S=1200 KEY_XMX=6g bash verify/verify.sh
+    - KEY_MAX_STEPS=150000 KEY_GUARD_S=1800 KEY_XMX=6g bash verify/verify.sh
   artifacts:
     when: always
     expire_in: 1 week

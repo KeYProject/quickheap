@@ -147,6 +147,64 @@ public class QuickHeap {
       @   && (\forall int t, u; 0 <= t && t < u && u < nb; s[t] + c[t] <= s[u]);
       @ }
       @*/
+    /*@ // The predicates with replacement arrays for bucketStart/bucketCap/lens/pivots (growth of the
+      @ // bookkeeping arrays): the same bodies, the arrays as parameters.
+      @ public model_behavior
+      @   accessible bucketData, s[*], c[*], l[*], pv[*], nb, np, size_;
+      @ public model boolean shapeOn(int[] s, int[] c, int[] l, int[] pv) {
+      @   return bucketData != null && s != null && c != null && l != null && pv != null
+      @   && bucketData != s && bucketData != c && bucketData != l
+      @   && bucketData != pv && s != c && s != l
+      @   && s != pv && c != l && c != pv && l != pv
+      @   && nb <= Integer.MAX_VALUE
+      @   && 0 <= np && nb == np + 1
+      @   && s.length == c.length && c.length == l.length
+      @   && s.length >= nb && pv.length >= np
+      @   && (\forall int b; 0 <= b && b < nb;
+      @        0 <= s[b] && 0 < c[b] && 0 <= l[b]
+      @        && l[b] <= c[b]
+      @        && s[b] + c[b] <= bucketData.length)
+      @   && (\forall int b; 0 <= b && b + 1 < nb;
+      @        s[b] + c[b] <= s[b + 1])
+      @   && (\forall int i, j; 0 <= i && i < j && j < nb;
+      @        s[i] + c[i] <= s[j])
+      @   && (\forall int i, j; 0 <= i && i <= j && j < np; pv[i] >= pv[j])
+      @   && (\forall int b; 0 <= b && b + 1 < nb; 1 <= l[b])
+      @   && (0 < size_ ==> 1 <= l[nb - 1])
+      @   && (size_ == 0 <==> (nb == 1 && l[0] == 0))
+      @   && size_ <= Integer.MAX_VALUE / 2;
+      @ }
+      @ public model_behavior
+      @   accessible off, elems, l[*], nb, size_;
+      @ public model boolean offsOn(int[] l) {
+      @   return off.length == nb + 1 && (\bigint) off[0] == 0
+      @   && (\forall int b; 0 <= b && b < nb; (\bigint) off[b + 1] == (\bigint) off[b] + l[b])
+      @   && (\bigint) off[nb] == size_ && elems.length == size_
+      @   && (\forall int b; 0 <= b && b <= nb; 0 <= (\bigint) off[b] && (\bigint) off[b] <= size_)
+      @   && (\forall int c, d; 0 <= c && c <= d && d <= nb; (\bigint) off[c] <= (\bigint) off[d])
+      @   && (\forall int c; 0 <= c && c < nb; c <= (\bigint) off[c]);
+      @ }
+      @ public model_behavior
+      @   accessible bucketData, bucketData[*], s[*], l[*], elems, off, nb;
+      @ public model boolean coupledOn(int[] s, int[] l) {
+      @   return (\forall int b; 0 <= b && b < nb; (\forall int i; 0 <= i && i < l[b];
+      @     (\bigint) elems[(\bigint) off[b] + i] == bucketData[s[b] + i]
+      @     && elems[(\bigint) off[b] + i] == bucketData[s[b] + i]));
+      @ }
+      @ public model_behavior
+      @   accessible elems, off, l[*], pv[*], nb, np;
+      @ public model boolean rangedOn(int[] l, int[] pv) {
+      @   return (\forall int b; 0 <= b && b < nb; (\forall int i; 0 <= i && i < l[b];
+      @       (b < np ==> pv[b] <= (\bigint) elems[(\bigint) off[b] + i])
+      @       && (0 < b ==> (\bigint) elems[(\bigint) off[b] + i] <= pv[b - 1])));
+      @ }
+      @ public model_behavior
+      @   accessible elems, off, pv[*], np;
+      @ public model boolean floorsOn(int[] pv) {
+      @   return (\forall int c; 0 <= c && c < np;
+      @       (\forall int k; 0 <= k && k < (\bigint) off[c + 1]; pv[c] <= (\bigint) elems[k]));
+      @ }
+      @*/
     // NOTE: the element/pivot chain is part of the invariant through ranged() and floors().
     //   Each predicate is a public model method, so the invariant is a conjunction of five
     //   atoms; helpers that change the state re-establish the atoms one by one.
@@ -155,6 +213,8 @@ public class QuickHeap {
     //@ public static ghost \seq pKept;
     //@ public static ghost \seq pMoved;
     //@ public static ghost \seq pIn;
+    /** The keys before the bottom bucket when it is split (verification only). */
+    //@ public static ghost \seq pPre;
 
     /** Abstract contents (verification only): the keys, bucket by bucket. */
     //@ public ghost \seq elems;
@@ -261,7 +321,7 @@ public class QuickHeap {
     /*@ public normal_behavior
       @   requires elems.length > 0;
       @   assignable state, nb, np, size_, bucketData[*], bucketStart, bucketCap, lens, pivots,
-      @             bucketStart[*], bucketCap[*], lens[*], pivots[*], elems, off, pKept, pMoved, pIn;
+      @             bucketStart[*], bucketCap[*], lens[*], pivots[*], elems, off, pKept, pMoved, pIn, pPre;
       @   ensures \dl_seqPerm(\old(elems), \seq_concat(\seq_singleton(\result), elems));
       @   ensures (\forall int i; 0 <= i && i < elems.length; \result <= (\bigint) elems[i]);
       @ also public exceptional_behavior
@@ -284,34 +344,170 @@ public class QuickHeap {
     /*@ private normal_behavior
       @   requires \invariant_for(this) && elems.length > 0;
       @   assignable state, nb, np, size_, bucketData[*], bucketStart, bucketCap, lens, pivots,
-      @             bucketStart[*], bucketCap[*], lens[*], pivots[*], elems, off, pKept, pMoved, pIn;
+      @             bucketStart[*], bucketCap[*], lens[*], pivots[*], elems, off, pKept, pMoved, pIn, pPre;
       @   ensures \invariant_for(this);
       @   ensures \dl_seqPerm(\old(elems), \seq_concat(\seq_singleton(\result), elems))
       @       && (\forall int i; 0 <= i && i < elems.length; \result <= (\bigint) elems[i]);
       @*/
     private /*@ helper @*/ int drainBottom() {
         //@ ghost \seq e0 = elems;
-        /*@ loop_invariant \invariant_for(this) && \dl_seqPerm(e0, elems) && elems.length > 0;
+        basics();
+        /*@ loop_invariant \invariant_for(this) && \dl_seqPerm(e0, elems) && elems.length == e0.length && elems.length > 0;
+          @ loop_invariant bucketData != null && bucketStart != null && bucketCap != null && lens != null && pivots != null
+          @   && bucketData != bucketStart && bucketData != bucketCap && bucketData != lens && bucketData != pivots
+          @   && bucketStart != bucketCap && bucketStart != lens && bucketStart != pivots
+          @   && bucketCap != lens && bucketCap != pivots && lens != pivots
+          @   && 1 <= nb && nb == np + 1 && nb <= bucketStart.length && nb <= lens.length && nb <= bucketCap.length
+          @   && np <= pivots.length && 0 <= lens[nb - 1];
+          @ loop_invariant (bucketStart == \old(bucketStart) && bucketCap == \old(bucketCap) && lens == \old(lens)
+          @   || \fresh(bucketStart) && \fresh(bucketCap) && \fresh(lens)) && (pivots == \old(pivots) || \fresh(pivots));
           @ assignable state, nb, np, size_, bucketData[*], bucketStart, bucketCap, lens, pivots,
-          @           bucketStart[*], bucketCap[*], lens[*], pivots[*], elems, off, pKept, pMoved, pIn;
+          @           bucketStart[*], bucketCap[*], lens[*], pivots[*], elems, off, pKept, pMoved, pIn, pPre;
           @ decreases lens[nb - 1];
           @*/
         while (lens[nb - 1] > 1) {
-            int len = lens[nb - 1];
-            int base = bucketStart[nb - 1];
-            int pidx = randomIndex(len);
-            int p = bucketData[base + pidx];
-            int[] b = copyBottom(base, len);
-            int[] moved = new int[len];
-            int kept = partition(b, len, pidx, moved);
-            int movedLen = len - kept;
-            if (movedLen == 0) {
-                // Partition moved nothing: every element is >= p (equal ones only before the
-                // pivot), so p is a minimum of the bottom bucket — hence a global minimum.
-                return removePivot(base, len, pidx, p);
+            makeRoom();
+            long s = drainStep();
+            permTrans();
+            basics();
+            if (s != Long.MIN_VALUE) {
+                return (int) s;
             }
-            splitBottom(base, len, kept, movedLen, b, moved, p);
         }
+        int r = takeMin();
+        permTrans();
+        return r;
+    }
+
+    /**
+     * One round of {@link #drainBottom()}: partitions the bottom bucket. Returns the removed
+     * minimum if the partition found its pivot to be one, else {@code Long.MIN_VALUE} after
+     * splitting the bucket.
+     */
+    /*@ private normal_behavior
+      @   requires \invariant_for(this) && 1 < lens[nb - 1] && elems.length > 0
+      @       && nb < bucketStart.length && np < pivots.length;
+      @   assignable state, nb, np, size_, bucketData[*],
+      @             bucketStart[*], bucketCap[*], lens[*], pivots[*], elems, off, pKept, pMoved, pIn, pPre;
+      @   ensures \invariant_for(this);
+      @   ensures \result == Long.MIN_VALUE ==> (\dl_seqPerm(\old(elems), elems)
+      @       && elems.length == \old(elems).length && elems.length > 0 && lens[nb - 1] < \old(lens[nb - 1]));
+      @   ensures \result != Long.MIN_VALUE ==> (Integer.MIN_VALUE <= \result && \result <= Integer.MAX_VALUE
+      @       && \dl_seqPerm(\old(elems), \seq_concat(\seq_singleton((int) \result), elems))
+      @       && (\forall int i; 0 <= i && i < elems.length; \result <= (\bigint) elems[i]));
+      @*/
+    private /*@ helper @*/ long drainStep() {
+        basics();
+        invParts();
+        bottomShape();
+        int len = lens[nb - 1];
+        int base = bucketStart[nb - 1];
+        bottomSlice(base);
+        bottomHi(base);
+        int pidx = randomIndex(len);
+        int p = dataAt(base + pidx);
+        int[] b = copyBottom(base, len);
+        int[] moved = newMoved(len, b);
+        int hi = hiBound();
+        int kept = partition(b, len, pidx, moved, hi);
+        return drainFinish(base, len, pidx, p, b, moved, kept);
+    }
+
+    /** Second half of {@link #drainStep()}: removes the pivot if it is a minimum, else splits the bucket. */
+    /*@ private normal_behavior
+      @   requires \invariant_for(this) && nb < bucketStart.length && np < pivots.length && elems.length > 0;
+      @   requires base == bucketStart[nb - 1] && len == lens[nb - 1] && 1 < len
+      @       && 0 <= pidx && pidx < len && p == bucketData[base + pidx] && 1 <= kept && kept <= len;
+      @   requires b != null && moved != null && b.length >= len && moved.length >= len
+      @       && b != moved && b != bucketData && b != bucketStart && b != bucketCap && b != lens
+      @       && b != pivots && moved != bucketData && moved != bucketStart && moved != bucketCap
+      @       && moved != lens && moved != pivots;
+      @   requires kept == len ==> (\forall int t; 0 <= t && t < len; p <= bucketData[base + t]);
+      @   requires kept < len ==> ((\forall int t; 0 <= t && t < kept; p <= b[t])
+      @       && (\forall int t; 0 <= t && t < len - kept; moved[t] <= p)
+      @       && (0 < np ==> p <= pivots[np - 1])
+      @       && (0 < np ==> (\forall int t; 0 <= t && t < kept; b[t] <= pivots[np - 1])));
+      @   requires kept < len ==> (pKept.length == kept && pMoved.length == len - kept && pIn.length == len
+      @       && (\forall int t; 0 <= t && t < kept; pKept[t] == b[t])
+      @       && (\forall int t; 0 <= t && t < len - kept; pMoved[t] == moved[t])
+      @       && (\forall int t; 0 <= t && t < len; pIn[t] == elems[(\bigint) off[nb - 1] + t])
+      @       && \dl_seqPerm(\seq_concat(pKept, pMoved), pIn));
+      @   assignable bucketData[*], bucketStart[*], bucketCap[*], lens[*], pivots[*], nb, np, size_, elems, off, pPre;
+      @   ensures \invariant_for(this);
+      @   ensures \result == Long.MIN_VALUE ==> (\dl_seqPerm(\old(elems), elems)
+      @       && elems.length == \old(elems).length && elems.length > 0 && lens[nb - 1] < \old(lens[nb - 1]));
+      @   ensures \result != Long.MIN_VALUE ==> (Integer.MIN_VALUE <= \result && \result <= Integer.MAX_VALUE
+      @       && \dl_seqPerm(\old(elems), \seq_concat(\seq_singleton((int) \result), elems))
+      @       && (\forall int i; 0 <= i && i < elems.length; \result <= (\bigint) elems[i]));
+      @*/
+    private /*@ helper @*/ long drainFinish(int base, int len, int pidx, int p, int[] b, int[] moved, int kept) {
+        int movedLen = len - kept;
+        if (movedLen == 0) {
+            // Partition moved nothing: every element is >= p (equal ones only before the
+            // pivot), so p is a minimum of the bottom bucket — hence a global minimum.
+            return removePivot(base, len, pidx, p);
+        }
+        splitBottom(base, len, kept, movedLen, b, moved, p);
+        return Long.MIN_VALUE;
+    }
+
+    /** Verification lemma: the bookkeeping facts of the invariant, as atoms. */
+    /*@ private normal_behavior
+      @   requires \invariant_for(this);
+      @   assignable \strictly_nothing;
+      @   ensures bucketData != null && bucketStart != null && bucketCap != null && lens != null && pivots != null
+      @       && bucketData != bucketStart && bucketData != bucketCap && bucketData != lens && bucketData != pivots
+      @       && bucketStart != bucketCap && bucketStart != lens && bucketStart != pivots
+      @       && bucketCap != lens && bucketCap != pivots && lens != pivots
+      @       && 1 <= nb && nb == np + 1 && nb <= bucketStart.length && nb <= lens.length && nb <= bucketCap.length
+      @       && np <= pivots.length && 0 <= lens[nb - 1];
+      @*/
+    private /*@ helper @*/ void basics() {
+        invParts();
+    }
+
+    /** A fresh array for the elements moved out of the bottom bucket. */
+    /*@ private normal_behavior
+      @   requires 0 <= len && b != null;
+      @   assignable \nothing;
+      @   ensures \fresh(\result) && \result.length == len && \result != b;
+      @   ensures \result != bucketData && \result != bucketStart && \result != bucketCap && \result != lens && \result != pivots;
+      @*/
+    private /*@ helper @*/ int[] newMoved(int len, int[] b) {
+        return new int[len];
+    }
+
+    /** An element of the arena, read through a call so that its value is a range-checked int result. */
+    /*@ private normal_behavior
+      @   requires bucketData != null && 0 <= i && i < bucketData.length;
+      @   assignable \strictly_nothing;
+      @   ensures \result == bucketData[i];
+      @*/
+    private /*@ helper @*/ int dataAt(int i) {
+        return bucketData[i];
+    }
+
+    /** The pivot above the bottom bucket, or {@code Integer.MAX_VALUE} if there is none. */
+    /*@ private normal_behavior
+      @   requires pivots != null && 0 <= np && np <= pivots.length;
+      @   assignable \strictly_nothing;
+      @   ensures (0 < np ==> \result == pivots[np - 1]) && (np == 0 ==> \result == Integer.MAX_VALUE);
+      @*/
+    private /*@ helper @*/ int hiBound() {
+        return np > 0 ? pivots[np - 1] : Integer.MAX_VALUE;
+    }
+
+    /** {@link #takeLast()}, with its result stated as {@link #drainBottom()} needs it. */
+    /*@ private normal_behavior
+      @   requires \invariant_for(this) && !(lens[nb - 1] > 1) && elems.length > 0;
+      @   assignable nb, np, size_, lens[0], elems, off;
+      @   ensures \invariant_for(this);
+      @   ensures \dl_seqPerm(\old(elems), \seq_concat(\seq_singleton(\result), elems))
+      @       && (\forall int i; 0 <= i && i < elems.length; \result <= (\bigint) elems[i]);
+      @*/
+    private /*@ helper @*/ int takeMin() {
+        invParts();
+        bottomShape();
         return takeLast();
     }
 
@@ -321,16 +517,20 @@ public class QuickHeap {
       @   assignable \nothing;
       @   ensures \fresh(\result) && \result.length == len
       @       && (\forall int t; 0 <= t && t < len; \result[t] == bucketData[base + t]);
+      @   ensures (\forall int t; 0 <= t && t < len; Integer.MIN_VALUE <= \result[t] && \result[t] <= Integer.MAX_VALUE);
+      @   ensures \result != bucketData && \result != bucketStart && \result != bucketCap && \result != lens && \result != pivots;
       @*/
     private /*@ helper @*/ int[] copyBottom(int base, int len) {
         int[] b = new int[len];
         /*@ loop_invariant 0 <= c && c <= len && b.length == len
-          @   && (\forall int t; 0 <= t && t < c; b[t] == bucketData[base + t]);
+          @   && (\forall int t; 0 <= t && t < c; b[t] == bucketData[base + t])
+          @   && (\forall int t; 0 <= t && t < c; Integer.MIN_VALUE <= b[t] && b[t] <= Integer.MAX_VALUE);
           @ assignable b[*];
           @ decreases len - c;
           @*/
         for (int c = 0; c < len; c++) {
-            b[c] = bucketData[base + c];
+            // Read through dataAt: its int result carries the value range the prover needs.
+            b[c] = dataAt(base + c);
         }
         return b;
     }
@@ -784,18 +984,723 @@ public class QuickHeap {
       @       && moved != lens && moved != pivots;
       @   requires (\forall int t; 0 <= t && t < kept; p <= b[t])
       @       && (\forall int t; 0 <= t && t < movedLen; moved[t] <= p)
-      @       && (0 < np ==> p <= pivots[np - 1]);
+      @       && (0 < np ==> p <= pivots[np - 1])
+      @       && (0 < np ==> (\forall int t; 0 <= t && t < kept; b[t] <= pivots[np - 1]));
       @   requires pKept.length == kept && pMoved.length == movedLen && pIn.length == len
       @       && (\forall int t; 0 <= t && t < kept; pKept[t] == b[t])
       @       && (\forall int t; 0 <= t && t < movedLen; pMoved[t] == moved[t])
       @       && (\forall int t; 0 <= t && t < len; pIn[t] == elems[(\bigint) off[nb - 1] + t])
       @       && \dl_seqPerm(\seq_concat(pKept, pMoved), pIn);
-      @   assignable bucketData[*], bucketStart, bucketCap, lens, pivots, bucketStart[*], bucketCap[*],
-      @       lens[*], pivots[*], nb, np, elems, off;
-      @   ensures \invariant_for(this) && \dl_seqPerm(\old(elems), elems) && lens[nb - 1] == movedLen;
+      @   requires nb < bucketStart.length && np < pivots.length;
+      @   assignable bucketData[*], bucketStart[*], bucketCap[*], lens[*], pivots[*], nb, np, elems, off, pPre;
+      @   ensures \invariant_for(this) && \dl_seqPerm(\old(elems), elems) && lens[nb - 1] == movedLen
+      @       && elems.length == \old(elems).length;
       @*/
     private /*@ helper @*/ void splitBottom(int base, int len, int kept, int movedLen, int[] b, int[] moved, int p) {
-        // Write the kept prefix back into the bottom bucket's region...
+        splitPrep(base, len, kept, movedLen, b, moved, p);
+        splitSet(base, len, kept, movedLen, b, moved, p);
+    }
+
+    /** Makes room for one more bucket and one more pivot before the bottom bucket is split. */
+    /*@ private normal_behavior
+      @   requires \invariant_for(this) && 1 < lens[nb - 1];
+      @   assignable bucketStart, bucketCap, lens, pivots;
+      @   ensures \invariant_for(this) && nb < bucketStart.length && np < pivots.length;
+      @   ensures 1 < lens[nb - 1] && lens[nb - 1] == \old(lens[nb - 1]) && nb == \old(nb);
+      @   ensures (bucketStart == \old(bucketStart) && bucketCap == \old(bucketCap) && lens == \old(lens)
+      @       || \fresh(bucketStart) && \fresh(bucketCap) && \fresh(lens)) && (pivots == \old(pivots) || \fresh(pivots));
+      @*/
+    private /*@ helper @*/ void makeRoom() {
+        invParts();
+        nbBound();
+        ensureRoom();
+        invBack();
+    }
+
+    /** Verification lemma: the five predicates give the class invariant. */
+    /*@ private normal_behavior
+      @   requires shape() && offs() && coupled() && ranged() && floors();
+      @   assignable \strictly_nothing;
+      @   ensures \invariant_for(this);
+      @*/
+    private /*@ helper @*/ void invBack() {
+    }
+
+    /** First half of {@link #splitBottom}: room for one more bucket and the facts about the old state. */
+    /*@ private normal_behavior
+      @   requires \invariant_for(this);
+      @   requires base == bucketStart[nb - 1] && len == lens[nb - 1] && 1 < len
+      @       && 1 <= kept && kept < len && movedLen == len - kept
+      @       && b != null && moved != null && b.length >= len && moved.length >= len
+      @       && b != moved && b != bucketData && b != bucketStart && b != bucketCap && b != lens
+      @       && b != pivots && moved != bucketData && moved != bucketStart && moved != bucketCap
+      @       && moved != lens && moved != pivots;
+      @   requires (\forall int t; 0 <= t && t < kept; p <= b[t])
+      @       && (\forall int t; 0 <= t && t < movedLen; moved[t] <= p)
+      @       && (0 < np ==> p <= pivots[np - 1])
+      @       && (0 < np ==> (\forall int t; 0 <= t && t < kept; b[t] <= pivots[np - 1]));
+      @   requires pKept.length == kept && pMoved.length == movedLen && pIn.length == len
+      @       && (\forall int t; 0 <= t && t < kept; pKept[t] == b[t])
+      @       && (\forall int t; 0 <= t && t < movedLen; pMoved[t] == moved[t])
+      @       && (\forall int t; 0 <= t && t < len; pIn[t] == elems[(\bigint) off[nb - 1] + t])
+      @       && \dl_seqPerm(\seq_concat(pKept, pMoved), pIn);
+      @   requires nb < bucketStart.length && np < pivots.length;
+      @   assignable \strictly_nothing;
+      @   ensures shape() && offs() && coupled() && ranged() && floors();
+      @   ensures nb <= Integer.MAX_VALUE / 2 && nb == np + 1 && nb < bucketStart.length && np < pivots.length;
+      @   ensures base == bucketStart[nb - 1] && len == lens[nb - 1]
+      @       && b != bucketData && b != bucketStart && b != bucketCap && b != lens && b != pivots
+      @       && moved != bucketData && moved != bucketStart && moved != bucketCap && moved != lens && moved != pivots;
+      @   ensures (0 < np ==> p <= pivots[np - 1])
+      @       && (0 < np ==> (\forall int t; 0 <= t && t < kept; b[t] <= pivots[np - 1]));
+      @   ensures (\bigint) off[nb - 1] + len == elems.length && 0 <= (\bigint) off[nb - 1];
+      @   ensures (\forall int c; 0 <= c && c + 1 < nb; bucketStart[c] + bucketCap[c] <= base);
+      @   ensures 0 <= base && base + len <= bucketData.length && len <= bucketCap[nb - 1];
+      @   ensures 0 < np ==> (\forall int k; 0 <= k && k < (\bigint) off[nb - 1]; pivots[np - 1] <= (\bigint) elems[k]);
+      @   ensures (\forall int t; 0 <= t && t < len; pIn[t] == elems[(\bigint) off[nb - 1] + t]);
+      @*/
+    private /*@ helper @*/ void splitPrep(int base, int len, int kept, int movedLen, int[] b, int[] moved, int p) {
+        invParts();
+        nbBound();
+        splitOff(len);
+        splitBelow(base, len);
+        splitFloor();
+    }
+
+    /** Ghost part of {@link #splitPrep}: {@link #elems} as {@link #pPre} followed by the bottom bucket, and the permutation. */
+    /*@ private normal_behavior
+      @   requires shape() && offs() && coupled() && ranged() && floors();
+      @   requires 1 <= nb && pIn.length == len && 0 <= (\bigint) off[nb - 1] && (\bigint) off[nb - 1] + len == elems.length
+      @       && (\forall int t; 0 <= t && t < len; pIn[t] == elems[(\bigint) off[nb - 1] + t])
+      @       && \dl_seqPerm(\seq_concat(pKept, pMoved), pIn);
+      @   assignable pPre;
+      @   ensures shape() && offs() && coupled() && ranged() && floors();
+      @   ensures pPre.length == (\bigint) off[nb - 1]
+      @       && (\forall \bigint k; 0 <= k && k < pPre.length; pPre[k] == elems[k]) && (\forall \bigint k; 0 <= k && k < pPre.length; (\bigint) pPre[k] == (\bigint) elems[k]);
+      @   ensures elems == \seq_concat(pPre, pIn)
+      @       && \dl_seqPerm(elems, \seq_concat(pPre, \seq_concat(pKept, pMoved)));
+      @   ensures (\forall int c; 0 <= c && c < nb - 1; (\forall int i; 0 <= i && i < lens[c];
+      @       (\bigint) off[c] + i < (\bigint) off[nb - 1] ==>
+      @       ((\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] == (\bigint) elems[(\bigint) off[c] + i]
+      @        && \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] == elems[(\bigint) off[c] + i])));
+      @*/
+    private /*@ helper @*/ void splitGhost(int len) {
+        prefixSet();
+        pInSuffix(len);
+        concatHold();
+        splitPermI();
+    }
+
+    /** Second half of {@link #splitBottom}: writes the split and updates the bookkeeping and ghost state. */
+    /*@ private normal_behavior
+      @   requires shape() && offs() && coupled() && ranged() && floors();
+      @   requires nb <= Integer.MAX_VALUE / 2 && nb == np + 1 && nb < bucketStart.length && np < pivots.length;
+      @   requires base == bucketStart[nb - 1] && len == lens[nb - 1] && 1 < len
+      @       && 1 <= kept && kept < len && movedLen == len - kept
+      @       && b != null && moved != null && b.length >= len && moved.length >= len
+      @       && b != moved && b != bucketData && b != bucketStart && b != bucketCap && b != lens
+      @       && b != pivots && moved != bucketData && moved != bucketStart && moved != bucketCap
+      @       && moved != lens && moved != pivots;
+      @   requires (\forall int t; 0 <= t && t < kept; p <= b[t])
+      @       && (\forall int t; 0 <= t && t < movedLen; moved[t] <= p)
+      @       && (0 < np ==> p <= pivots[np - 1])
+      @       && (0 < np ==> (\forall int t; 0 <= t && t < kept; b[t] <= pivots[np - 1]));
+      @   requires pKept.length == kept && pMoved.length == movedLen && pIn.length == len
+      @       && (\forall int t; 0 <= t && t < kept; pKept[t] == b[t])
+      @       && (\forall int t; 0 <= t && t < movedLen; pMoved[t] == moved[t]);
+      @   requires (\bigint) off[nb - 1] + len == elems.length && 0 <= (\bigint) off[nb - 1];
+      @   requires (\forall int c; 0 <= c && c + 1 < nb; bucketStart[c] + bucketCap[c] <= base);
+      @   requires 0 <= base && base + len <= bucketData.length && len <= bucketCap[nb - 1];
+      @   requires 0 < np ==> (\forall int k; 0 <= k && k < (\bigint) off[nb - 1]; pivots[np - 1] <= (\bigint) elems[k]);
+      @   requires (\forall int t; 0 <= t && t < len; pIn[t] == elems[(\bigint) off[nb - 1] + t])
+      @       && \dl_seqPerm(\seq_concat(pKept, pMoved), pIn);
+      @   assignable bucketData[*], bucketStart[*], bucketCap[*], lens[*], pivots[*], nb, np, elems, off, pPre;
+      @   ensures \invariant_for(this) && \dl_seqPerm(\old(elems), elems) && lens[nb - 1] == movedLen
+      @       && elems.length == \old(elems).length;
+      @*/
+    private /*@ helper @*/ void splitSet(int base, int len, int kept, int movedLen, int[] b, int[] moved, int p) {
+        lenFacts();
+        topPre(len);
+        splitGhost(len);
+        splitLow(base);
+        lowIdx();
+        splitWrite(base, len, kept, movedLen, b, moved, p);
+    }
+
+    /** First half of {@link #splitWrite}: writes the split into the arena and states the new top of the contents. */
+    /*@ private normal_behavior
+      @   requires nb <= Integer.MAX_VALUE / 2 && nb == np + 1 && nb < bucketStart.length && np < pivots.length;
+      @   requires base == bucketStart[nb - 1] && len == lens[nb - 1] && 1 < len
+      @       && 1 <= kept && kept < len && movedLen == len - kept
+      @       && b != null && moved != null && b.length >= len && moved.length >= len
+      @       && b != moved && b != bucketData && b != bucketStart && b != bucketCap && b != lens
+      @       && b != pivots && moved != bucketData && moved != bucketStart && moved != bucketCap
+      @       && moved != lens && moved != pivots;
+      @   requires (\forall int t; 0 <= t && t < kept; p <= b[t])
+      @       && (\forall int t; 0 <= t && t < movedLen; moved[t] <= p)
+      @       && (0 < np ==> p <= pivots[np - 1])
+      @       && (0 < np ==> (\forall int t; 0 <= t && t < kept; b[t] <= pivots[np - 1]));
+      @   requires pKept.length == kept && pMoved.length == movedLen && pIn.length == len
+      @       && (\forall int t; 0 <= t && t < kept; pKept[t] == b[t])
+      @       && (\forall int t; 0 <= t && t < movedLen; pMoved[t] == moved[t]);
+      @   requires 0 <= base && base + len <= bucketData.length && len <= bucketCap[nb - 1];
+      @   requires 0 < np ==> (\forall int k; 0 <= k && k < (\bigint) off[nb - 1]; pivots[np - 1] <= (\bigint) elems[k]);
+      @   requires bucketStart != null && bucketCap != null && lens != null && pivots != null && bucketData != null
+      @       && 0 <= np && np <= pivots.length && 0 <= nb && nb <= bucketStart.length
+      @       && bucketStart.length == bucketCap.length && bucketCap.length == lens.length
+      @       && bucketStart != bucketCap && bucketStart != lens && bucketCap != lens
+      @       && pivots != bucketStart && pivots != bucketCap && pivots != lens
+      @       && bucketData != bucketStart && bucketData != bucketCap && bucketData != lens && bucketData != pivots;
+      @   requires (\bigint) off[nb - 1] + len <= Integer.MAX_VALUE && (\bigint) off[0] == 0
+      @       && off.length == nb + 1 && 0 <= (\bigint) off[nb - 1];
+      @   requires pPre.length == (\bigint) off[nb - 1]
+      @       && (\forall \bigint k; 0 <= k && k < pPre.length; pPre[k] == elems[k]) && (\forall \bigint k; 0 <= k && k < pPre.length; (\bigint) pPre[k] == (\bigint) elems[k]);
+      @   requires (\forall int c; 0 <= c && c < nb - 1; (\forall int i; 0 <= i && i < lens[c];
+      @       (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] == bucketData[bucketStart[c] + i]
+      @       && \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] == bucketData[bucketStart[c] + i]
+      @       && bucketStart[c] + i < base));
+      @   assignable bucketData[base .. base + len - 1];
+      @   ensures (\forall int c; 0 <= c && c < nb - 1; (\forall int i; 0 <= i && i < lens[c];
+      @       (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] == bucketData[bucketStart[c] + i]
+      @       && \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] == bucketData[bucketStart[c] + i]
+      @       && bucketStart[c] + i < base));
+      @   ensures (\forall int i; 0 <= i && i < kept;
+      @       (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + i] == bucketData[base + i] && \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + i] == bucketData[base + i]);
+      @   ensures (\forall int i; 0 <= i && i < movedLen;
+      @       (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + kept + i] == bucketData[base + kept + i]
+      @       && \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + kept + i] == bucketData[base + kept + i]);
+      @   ensures (\forall int k; 0 <= k && k < (\bigint) off[nb - 1] + kept; p <= (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[k]);
+      @   ensures \seq_concat(pPre, \seq_concat(pKept, pMoved)).length == (\bigint) off[nb - 1] + len;
+      @   ensures (\forall int i; 0 <= i && i < kept;
+      @       p <= (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + i]
+      @       && (0 < np ==> (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + i] <= pivots[np - 1]));
+      @   ensures (\forall int i; 0 <= i && i < movedLen; (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + kept + i] <= p);
+      @   ensures pKept == (\seq_def int t; 0; kept; b[t]) && pMoved == (\seq_def int t; 0; movedLen; moved[t]);
+      @*/
+    private /*@ helper @*/ void splitArena(int base, int len, int kept, int movedLen, int[] b, int[] moved, int p) {
+        castKM(kept, movedLen, b, moved);
+        splitTopSeq(len, kept, movedLen, b, moved, p);
+        writeSplit(base, len, kept, movedLen, b, moved);
+        splitData(base, kept, movedLen, b, moved);
+    }
+
+    /** Second half of {@link #splitSet}: writes the split, updates the bookkeeping, and re-establishes the invariant. */
+    /*@ private normal_behavior
+      @   requires shape() && offs();
+      @   requires nb <= Integer.MAX_VALUE / 2 && nb == np + 1 && nb < bucketStart.length && np < pivots.length;
+      @   requires base == bucketStart[nb - 1] && len == lens[nb - 1] && 1 < len
+      @       && 1 <= kept && kept < len && movedLen == len - kept
+      @       && b != null && moved != null && b.length >= len && moved.length >= len
+      @       && b != moved && b != bucketData && b != bucketStart && b != bucketCap && b != lens
+      @       && b != pivots && moved != bucketData && moved != bucketStart && moved != bucketCap
+      @       && moved != lens && moved != pivots;
+      @   requires (\forall int t; 0 <= t && t < kept; p <= b[t])
+      @       && (\forall int t; 0 <= t && t < movedLen; moved[t] <= p)
+      @       && (0 < np ==> p <= pivots[np - 1])
+      @       && (0 < np ==> (\forall int t; 0 <= t && t < kept; b[t] <= pivots[np - 1]));
+      @   requires pKept.length == kept && pMoved.length == movedLen && pIn.length == len
+      @       && (\forall int t; 0 <= t && t < kept; pKept[t] == b[t])
+      @       && (\forall int t; 0 <= t && t < movedLen; pMoved[t] == moved[t]);
+      @   requires (\bigint) off[nb - 1] + len == elems.length && 0 <= (\bigint) off[nb - 1];
+      @   requires (\forall int c; 0 <= c && c + 1 < nb; bucketStart[c] + bucketCap[c] <= base);
+      @   requires 0 <= base && base + len <= bucketData.length && len <= bucketCap[nb - 1];
+      @   requires 0 < np ==> (\forall int k; 0 <= k && k < (\bigint) off[nb - 1]; pivots[np - 1] <= (\bigint) elems[k]);
+      @   requires (\forall int t; 0 <= t && t < len; pIn[t] == elems[(\bigint) off[nb - 1] + t])
+      @       && \dl_seqPerm(\seq_concat(pKept, pMoved), pIn);
+      @   requires bucketStart != null && bucketCap != null && lens != null && pivots != null && bucketData != null
+      @       && 0 <= np && np <= pivots.length && 0 <= nb && nb <= bucketStart.length
+      @       && bucketStart.length == bucketCap.length && bucketCap.length == lens.length
+      @       && bucketStart != bucketCap && bucketStart != lens && bucketCap != lens
+      @       && pivots != bucketStart && pivots != bucketCap && pivots != lens
+      @       && bucketData != bucketStart && bucketData != bucketCap && bucketData != lens && bucketData != pivots;
+      @   requires (\bigint) off[nb - 1] + len <= Integer.MAX_VALUE && (\bigint) off[0] == 0
+      @       && off.length == nb + 1 && 0 <= (\bigint) off[nb - 1];
+      @   requires (\forall int c; 0 <= c && c < nb - 1; (\forall int i; 0 <= i && i < lens[c];
+      @       (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] == bucketData[bucketStart[c] + i]
+      @       && \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] == bucketData[bucketStart[c] + i]
+      @       && bucketStart[c] + i < base));
+      @   requires (\forall int c; 0 <= c && c < nb - 1; (\forall int i; 0 <= i && i < lens[c];
+      @       pivots[c] <= (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i]
+      @       && (0 < c ==> (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] <= pivots[c - 1])));
+      @   requires (\forall int c; 0 <= c && c < np;
+      @       (\forall int k; 0 <= k && k < (\bigint) off[c + 1]; pivots[c] <= (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[k]));
+      @   requires pPre.length == (\bigint) off[nb - 1]
+      @       && (\forall \bigint k; 0 <= k && k < pPre.length; pPre[k] == elems[k]) && (\forall \bigint k; 0 <= k && k < pPre.length; (\bigint) pPre[k] == (\bigint) elems[k]);
+      @   assignable bucketData[*], bucketStart[*], bucketCap[*], lens[*], pivots[*], nb, np, elems, off;
+      @   ensures \invariant_for(this) && lens[nb - 1] == movedLen
+      @       && elems == \seq_concat(pPre, \seq_concat(pKept, pMoved))
+      @       && elems.length == (\bigint) \old(off[nb - 1]) + len;
+      @*/
+    private /*@ helper @*/ void splitWrite(int base, int len, int kept, int movedLen, int[] b, int[] moved, int p) {
+        splitArena(base, len, kept, movedLen, b, moved, p);
+        arenaLen();
+        splitFields(base, len, kept, movedLen, p);
+        shapePost();
+        offsPost();
+        coupledPost();
+        rangedPost();
+        floorsPost(kept, p);
+        invBack();
+    }
+
+    /** {@code nb - 1}, read from the field (no int-range obligation on an argument). */
+    /*@ private normal_behavior
+      @   requires 0 < nb && nb <= Integer.MAX_VALUE;
+      @   assignable \strictly_nothing;
+      @   ensures (\bigint) \result == (\bigint) nb - 1;
+      @*/
+    private /*@ helper @*/ int nbDec() {
+        return nb - 1;
+    }
+
+    /** {@code nb + 1}, read from the field. */
+    /*@ private normal_behavior
+      @   requires 0 <= nb && nb < Integer.MAX_VALUE;
+      @   assignable \strictly_nothing;
+      @   ensures (\bigint) \result == (\bigint) nb + 1;
+      @*/
+    private /*@ helper @*/ int nbInc() {
+        return nb + 1;
+    }
+
+    /** {@code np + 1}, read from the field. */
+    /*@ private normal_behavior
+      @   requires 0 <= np && np < Integer.MAX_VALUE;
+      @   assignable \strictly_nothing;
+      @   ensures (\bigint) \result == (\bigint) np + 1;
+      @*/
+    private /*@ helper @*/ int npInc() {
+        return np + 1;
+    }
+
+    /** A new bottom pivot {@code p <= pivots[np - 1]} is below every pivot on the stack. */
+    /*@ private normal_behavior
+      @   requires pivots != null && 0 <= np && np <= pivots.length;
+      @   requires (\forall int i, j; 0 <= i && i <= j && j < np; pivots[i] >= pivots[j]);
+      @   requires 0 < np ==> p <= pivots[np - 1];
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int i; 0 <= i && i < np; p <= pivots[i]);
+      @*/
+    private /*@ helper @*/ void pivotsAbove(int p) {
+    }
+
+    /** The arena length fits in an {@code int} (stated without {@code inRangeInt}). */
+    /*@ private normal_behavior
+      @   requires bucketData != null;
+      @   assignable \strictly_nothing;
+      @   ensures bucketData.length <= Integer.MAX_VALUE;
+      @*/
+    private /*@ helper @*/ void arenaLen() {
+    }
+
+    /*@ // offsPost's precondition as one atom, so that a caller matches it syntactically.
+      @ public model_behavior
+      @   accessible off, elems, lens, lens[*], nb, size_;
+      @ public model boolean offsPre() {
+      @   return (lens != null && 2 <= nb && nb <= Integer.MAX_VALUE && off.length == nb + 1 && (\bigint) off[0] == 0
+      @     && (\bigint) off[nb] == size_ && elems.length == size_) &&
+      @   ((\forall int b; 0 <= b && b < nb - 2; (\bigint) off[b + 1] == (\bigint) off[b] + lens[b])) &&
+      @   ((\forall int b; nb - 2 <= b && b < nb; (\bigint) off[b + 1] == (\bigint) off[b] + lens[b])) &&
+      @   ((\forall int b; 0 <= b && b <= nb - 2; 0 <= (\bigint) off[b] && (\bigint) off[b] <= size_)) &&
+      @   ((\forall int b; nb - 1 <= b && b <= nb; 0 <= (\bigint) off[b] && (\bigint) off[b] <= size_)) &&
+      @   ((\forall int c, d; 0 <= c && c <= d && d <= nb - 2; (\bigint) off[c] <= (\bigint) off[d])) &&
+      @   ((\forall int c, d; 0 <= c && c <= d && nb - 1 <= d && d <= nb; (\bigint) off[c] <= (\bigint) off[d])) &&
+      @   ((\forall int c; 0 <= c && c < nb - 1; c <= (\bigint) off[c])) &&
+      @   ((\forall int c; nb - 1 <= c && c < nb; c <= (\bigint) off[c]));
+      @ }
+      @*/
+
+    /*@ // shapePost's precondition as one atom.
+      @ public model_behavior
+      @   accessible bucketData, bucketData[*], bucketStart, bucketStart[*], bucketCap, bucketCap[*], lens, lens[*],
+      @       pivots, pivots[*], nb, np, size_, elems, off;
+      @ public model boolean shapePre() {
+      @   return (bucketData != null && bucketStart != null && bucketCap != null && lens != null && pivots != null
+      @       && bucketData != bucketStart && bucketData != bucketCap && bucketData != lens
+      @       && bucketData != pivots && bucketStart != bucketCap && bucketStart != lens
+      @       && bucketStart != pivots && bucketCap != lens && bucketCap != pivots && lens != pivots) &&
+      @   (2 <= nb && nb <= Integer.MAX_VALUE && nb == np + 1
+      @       && bucketStart.length == bucketCap.length && bucketCap.length == lens.length
+      @       && bucketStart.length >= nb && pivots.length >= np) &&
+      @   ((\forall int b; 0 <= b && b < nb - 2; 0 <= bucketStart[b] && 0 < bucketCap[b] && 0 <= lens[b] && lens[b] <= bucketCap[b]
+      @       && bucketStart[b] + bucketCap[b] <= bucketData.length)) &&
+      @   ((\forall int b; b == nb - 2; 0 <= bucketStart[b] && 0 < bucketCap[b] && 0 <= lens[b] && lens[b] <= bucketCap[b]
+      @       && bucketStart[b] + bucketCap[b] <= bucketData.length)) &&
+      @   ((\forall int b; b == nb - 1; 0 <= bucketStart[b] && 0 < bucketCap[b] && 0 <= lens[b] && lens[b] <= bucketCap[b]
+      @       && bucketStart[b] + bucketCap[b] <= bucketData.length)) &&
+      @   ((\forall int b; 0 <= b && b < nb - 2; bucketStart[b] + bucketCap[b] <= bucketStart[b + 1])) &&
+      @   ((\forall int b; b == nb - 2; bucketStart[b] + bucketCap[b] <= bucketStart[b + 1])) &&
+      @   ((\forall int c, d; 0 <= c && c < d && d < nb - 1; bucketStart[c] + bucketCap[c] <= bucketStart[d])) &&
+      @   ((\forall int c, d; 0 <= c && c < d && d == nb - 1; bucketStart[c] + bucketCap[c] <= bucketStart[d])) &&
+      @   ((\forall int i, j; 0 <= i && i <= j && j < np - 1; pivots[i] >= pivots[j])) &&
+      @   ((\forall int i, j; 0 <= i && i <= j && j == np - 1; pivots[i] >= pivots[j])) &&
+      @   ((\forall int b; 0 <= b && b < nb - 2; 1 <= lens[b])) &&
+      @   ((\forall int b; b == nb - 2; 1 <= lens[b])) &&
+      @   (1 <= lens[nb - 1] && 0 < size_ && size_ <= Integer.MAX_VALUE / 2);
+      @ }
+      @*/
+    /*@ // coupledPost's precondition as one atom.
+      @ public model_behavior
+      @   accessible bucketData, bucketData[*], bucketStart, bucketStart[*], bucketCap, bucketCap[*], lens, lens[*],
+      @       pivots, pivots[*], nb, np, size_, elems, off;
+      @ public model boolean coupledPre() {
+      @   return (bucketData != null && bucketStart != null && lens != null && 2 <= nb && nb <= Integer.MAX_VALUE && off.length == nb + 1) &&
+      @   ((\forall int c; 0 <= c && c < nb; (\forall int i; 0 <= i && i < lens[c];
+      @       (\bigint) elems[(\bigint) off[c] + i] == bucketData[bucketStart[c] + i]
+      @       && elems[(\bigint) off[c] + i] == bucketData[bucketStart[c] + i])));
+      @ }
+      @*/
+    /*@ // rangedPost's precondition as one atom.
+      @ public model_behavior
+      @   accessible bucketData, bucketData[*], bucketStart, bucketStart[*], bucketCap, bucketCap[*], lens, lens[*],
+      @       pivots, pivots[*], nb, np, size_, elems, off;
+      @ public model boolean rangedPre() {
+      @   return (lens != null && pivots != null && 2 <= nb && nb <= Integer.MAX_VALUE && np == nb - 1 && pivots.length >= np && off.length == nb + 1) &&
+      @   ((\forall int c; 0 <= c && c < nb; (\forall int i; 0 <= i && i < lens[c];
+      @       (c < np ==> pivots[c] <= (\bigint) elems[(\bigint) off[c] + i])
+      @       && (0 < c ==> (\bigint) elems[(\bigint) off[c] + i] <= pivots[c - 1]))));
+      @ }
+      @*/
+    /*@ // floorsPost's precondition as one atom.
+      @ public model_behavior
+      @   accessible bucketData, bucketData[*], bucketStart, bucketStart[*], bucketCap, bucketCap[*], lens, lens[*],
+      @       pivots, pivots[*], nb, np, size_, elems, off;
+      @ public model boolean floorsPre(int kept, int p) {
+      @   return (pivots != null && 2 <= nb && np == nb - 1 && off.length == nb + 1 && pivots[np - 1] == p
+      @       && (\bigint) off[nb - 1] == (\bigint) off[nb - 2] + kept) &&
+      @   ((\forall int c; 0 <= c && c < np - 1;
+      @       (\forall int k; 0 <= k && k < (\bigint) off[c + 1]; pivots[c] <= (\bigint) elems[k]))) &&
+      @   ((\forall int k; 0 <= k && k < (\bigint) off[nb - 2] + kept; p <= (\bigint) elems[k]));
+      @ }
+      @*/
+
+    /** The bookkeeping half of {@link #splitWrite}: bucket fields, pivot stack and ghost state. */
+    /*@ private normal_behavior
+      @   requires shape() && offs();
+      @   requires (\bigint) base + kept <= Integer.MAX_VALUE;
+      @   requires nb <= Integer.MAX_VALUE / 2 && nb == np + 1 && nb < bucketStart.length && np < pivots.length;
+      @   requires base == bucketStart[nb - 1] && len == lens[nb - 1] && 1 < len
+      @       && 1 <= kept && kept < len && movedLen == len - kept;
+      @   requires (0 < np ==> p <= pivots[np - 1]);
+      @   requires pKept.length == kept && pMoved.length == movedLen;
+      @   requires (\bigint) off[nb - 1] + len == elems.length && 0 <= (\bigint) off[nb - 1];
+      @   requires (\forall int c; 0 <= c && c + 1 < nb; bucketStart[c] + bucketCap[c] <= base);
+      @   requires 0 <= base && base + len <= bucketData.length && len <= bucketCap[nb - 1];
+      @   requires (\bigint) off[nb - 1] + len <= Integer.MAX_VALUE && (\bigint) off[0] == 0
+      @       && off.length == nb + 1 && 0 <= (\bigint) off[nb - 1];
+      @   requires (\forall int c; 0 <= c && c < nb - 1; (\forall int i; 0 <= i && i < lens[c];
+      @       (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] == bucketData[bucketStart[c] + i]
+      @       && \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] == bucketData[bucketStart[c] + i]
+      @       && bucketStart[c] + i < base));
+      @   requires (\forall int c; 0 <= c && c < nb - 1; (\forall int i; 0 <= i && i < lens[c];
+      @       pivots[c] <= (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i]
+      @       && (0 < c ==> (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] <= pivots[c - 1])));
+      @   requires (\forall int c; 0 <= c && c < np;
+      @       (\forall int k; 0 <= k && k < (\bigint) off[c + 1]; pivots[c] <= (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[k]));
+      @   requires (\forall int i; 0 <= i && i < kept;
+      @       (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + i] == bucketData[base + i] && \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + i] == bucketData[base + i]);
+      @   requires (\forall int i; 0 <= i && i < movedLen;
+      @       (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + kept + i] == bucketData[base + kept + i]
+      @       && \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + kept + i] == bucketData[base + kept + i]);
+      @   requires (\forall int k; 0 <= k && k < (\bigint) off[nb - 1] + kept; p <= (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[k]);
+      @   requires \seq_concat(pPre, \seq_concat(pKept, pMoved)).length == (\bigint) off[nb - 1] + len;
+      @   requires (\forall int i; 0 <= i && i < kept;
+      @       p <= (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + i]
+      @       && (0 < np ==> (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + i] <= pivots[np - 1]));
+      @   requires (\forall int i; 0 <= i && i < movedLen; (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + kept + i] <= p);
+      @   assignable bucketStart[*], bucketCap[*], lens[*], pivots[*], nb, np, elems, off;
+      @   ensures lens[nb - 1] == movedLen && elems == \seq_concat(pPre, \seq_concat(pKept, pMoved))
+      @       && elems.length == (\bigint) \old(off[nb - 1]) + len;
+      @   ensures offsPre();
+      @   ensures floorsPre(kept, p);
+      @   ensures rangedPre();
+      @   ensures coupledPre();
+      @   ensures shapePre();
+      @   ensures bucketStart == \old(bucketStart) && bucketCap == \old(bucketCap) && lens == \old(lens)
+      @       && pivots == \old(pivots) && bucketData == \old(bucketData);
+      @*/
+    private /*@ helper @*/ void splitFields(int base, int len, int kept, int movedLen, int p) {
+        //@ ghost \seq f0 = off;
+        pivotsAbove(p);
+        int nb0 = nb;
+        int top = nbDec();
+        int nb1 = nbInc();
+        int np1 = npInc();
+        int start = sum(base, kept);
+        lens[top] = kept;
+        bucketCap[top] = kept;
+        bucketStart[nb0] = start;
+        bucketCap[nb0] = movedLen;
+        lens[nb0] = movedLen;
+        nb = nb1;
+        pivots[np] = p;
+        np = np1;
+        //@ set elems = \seq_concat(pPre, \seq_concat(pKept, pMoved));
+        //@ set off = (\seq_def int c; 0; nb0 + 2; c < nb0 ? (\bigint) f0[c] : (c == nb0 ? (\bigint) f0[nb0 - 1] + kept : (\bigint) f0[nb0 - 1] + len));
+    }
+
+    /** {@code a + b}, for operands whose sum is known to fit in an {@code int}. */
+    /*@ private normal_behavior
+      @   requires Integer.MIN_VALUE <= (\bigint) a + b && (\bigint) a + b <= Integer.MAX_VALUE;
+      @   assignable \strictly_nothing;
+      @   ensures (\bigint) \result == (\bigint) a + b;
+      @*/
+    private static /*@ helper @*/ int sum(int a, int b) {
+        return a + b;
+    }
+
+    /** Verification lemma: the kept and moved ghost sequences, read as integers. */
+    /*@ private normal_behavior
+      @   requires b != null && moved != null && pKept.length == kept && pMoved.length == movedLen
+      @       && (\forall int t; 0 <= t && t < kept; pKept[t] == b[t])
+      @       && (\forall int t; 0 <= t && t < movedLen; pMoved[t] == moved[t]);
+      @   assignable \strictly_nothing;
+      @   ensures pKept == (\seq_def int t; 0; kept; b[t]) && pMoved == (\seq_def int t; 0; movedLen; moved[t]);
+      @*/
+    private static /*@ helper @*/ void castKM(int kept, int movedLen, int[] b, int[] moved) {
+    }
+
+    /** Verification lemma: {@link #coupled()} written out. */
+    /*@ private normal_behavior
+      @   requires coupled();
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int b; 0 <= b && b < nb; (\forall int i; 0 <= i && i < lens[b];
+      @     (\bigint) elems[(\bigint) off[b] + i] == bucketData[bucketStart[b] + i]
+      @     && elems[(\bigint) off[b] + i] == bucketData[bucketStart[b] + i]));
+      @*/
+    private /*@ helper @*/ void coupledUnf() {
+    }
+
+    /** Verification lemma: {@link #ranged()} written out. */
+    /*@ private normal_behavior
+      @   requires ranged();
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int b; 0 <= b && b < nb; (\forall int i; 0 <= i && i < lens[b];
+      @       (b < np ==> pivots[b] <= (\bigint) elems[(\bigint) off[b] + i])
+      @       && (0 < b ==> (\bigint) elems[(\bigint) off[b] + i] <= pivots[b - 1])));
+      @*/
+    private /*@ helper @*/ void rangedUnf() {
+    }
+
+    /** Verification lemma: the new contents agree with {@link #elems} before the bottom bucket. */
+    /*@ private normal_behavior
+      @   requires off.length == nb + 1 && 1 <= nb && pPre.length == (\bigint) off[nb - 1]
+      @       && (\forall \bigint k; 0 <= k && k < pPre.length; pPre[k] == elems[k])
+      @       && (\forall \bigint k; 0 <= k && k < pPre.length; (\bigint) pPre[k] == (\bigint) elems[k]);
+      @   assignable \strictly_nothing;
+      @   ensures (\forall \bigint k; 0 <= k && k < (\bigint) off[nb - 1]; (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[k] == (\bigint) elems[k] && \seq_concat(pPre, \seq_concat(pKept, pMoved))[k] == elems[k]);
+      @*/
+    private /*@ helper @*/ void prefE() {
+    }
+
+    /** Verification lemma: every slot of a lower bucket lies before the bottom bucket, in the arena and in {@link #elems}. */
+    /*@ private normal_behavior
+      @   requires shape() && offs();
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int c; 0 <= c && c < nb - 1; (\forall int i; 0 <= i && i < lens[c];
+      @       (\bigint) off[c] + i < (\bigint) off[nb - 1] && bucketStart[c] + i < bucketStart[nb - 1]));
+      @*/
+    private /*@ helper @*/ void lowIdx() {
+    }
+
+    /** Verification lemma (before the split): the lower buckets' coupling in terms of the new contents. */
+    /*@ private normal_behavior
+      @   requires shape() && offs() && (\forall int b; 0 <= b && b < nb; (\forall int i; 0 <= i && i < lens[b];
+      @     (\bigint) elems[(\bigint) off[b] + i] == bucketData[bucketStart[b] + i]
+      @     && elems[(\bigint) off[b] + i] == bucketData[bucketStart[b] + i])) && (\forall int c; 0 <= c && c < nb - 1; (\forall int i; 0 <= i && i < lens[c];
+      @       (\bigint) off[c] + i < (\bigint) off[nb - 1] && bucketStart[c] + i < bucketStart[nb - 1]));
+      @   requires base == bucketStart[nb - 1] && off.length == nb + 1 && pPre.length == (\bigint) off[nb - 1] && (\forall \bigint k; 0 <= k && k < pPre.length; pPre[k] == elems[k]) && (\forall \bigint k; 0 <= k && k < pPre.length; (\bigint) pPre[k] == (\bigint) elems[k]) && (\forall \bigint k; 0 <= k && k < (\bigint) off[nb - 1]; (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[k] == (\bigint) elems[k] && \seq_concat(pPre, \seq_concat(pKept, pMoved))[k] == elems[k]);
+      @   requires (\forall int c; 0 <= c && c < nb - 1; (\forall int i; 0 <= i && i < lens[c];
+      @       (\bigint) off[c] + i < (\bigint) off[nb - 1] ==>
+      @       ((\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] == (\bigint) elems[(\bigint) off[c] + i]
+      @        && \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] == elems[(\bigint) off[c] + i])));
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int c; 0 <= c && c < nb - 1; (\forall int i; 0 <= i && i < lens[c];
+      @       (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] == bucketData[bucketStart[c] + i]
+      @       && \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] == bucketData[bucketStart[c] + i]
+      @       && bucketStart[c] + i < base));
+      @*/
+    private /*@ helper @*/ void coupledLow(int base) {
+    }
+
+    /** Verification lemma (before the split): the lower buckets' pivot bounds in terms of the new contents. */
+    /*@ private normal_behavior
+      @   requires shape() && offs() && (\forall int b; 0 <= b && b < nb; (\forall int i; 0 <= i && i < lens[b];
+      @       (b < np ==> pivots[b] <= (\bigint) elems[(\bigint) off[b] + i])
+      @       && (0 < b ==> (\bigint) elems[(\bigint) off[b] + i] <= pivots[b - 1]))) && (\forall int c; 0 <= c && c < nb - 1; (\forall int i; 0 <= i && i < lens[c];
+      @       (\bigint) off[c] + i < (\bigint) off[nb - 1] && bucketStart[c] + i < bucketStart[nb - 1]));
+      @   requires off.length == nb + 1 && pPre.length == (\bigint) off[nb - 1] && (\forall \bigint k; 0 <= k && k < pPre.length; pPre[k] == elems[k]) && (\forall \bigint k; 0 <= k && k < pPre.length; (\bigint) pPre[k] == (\bigint) elems[k]) && (\forall \bigint k; 0 <= k && k < (\bigint) off[nb - 1]; (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[k] == (\bigint) elems[k] && \seq_concat(pPre, \seq_concat(pKept, pMoved))[k] == elems[k]);
+      @   requires (\forall int c; 0 <= c && c < nb - 1; (\forall int i; 0 <= i && i < lens[c];
+      @       (\bigint) off[c] + i < (\bigint) off[nb - 1] ==>
+      @       ((\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] == (\bigint) elems[(\bigint) off[c] + i]
+      @        && \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] == elems[(\bigint) off[c] + i])));
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int c; 0 <= c && c < nb - 1; (\forall int i; 0 <= i && i < lens[c];
+      @       pivots[c] <= (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i]
+      @       && (0 < c ==> (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] <= pivots[c - 1])));
+      @*/
+    private /*@ helper @*/ void rangedLow() {
+    }
+
+    /** Verification lemma (before the split): the floors of the lower pivots in terms of the new contents. */
+    /*@ private normal_behavior
+      @   requires shape() && offs() && floors();
+      @   requires pPre.length == (\bigint) off[nb - 1]
+      @       && (\forall \bigint k; 0 <= k && k < pPre.length; pPre[k] == elems[k]) && (\forall \bigint k; 0 <= k && k < pPre.length; (\bigint) pPre[k] == (\bigint) elems[k]);
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int c; 0 <= c && c < np;
+      @       (\forall int k; 0 <= k && k < (\bigint) off[c + 1]; pivots[c] <= (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[k]));
+      @*/
+    private /*@ helper @*/ void floorsLow() {
+    }
+
+    /** Verification lemma (before the split): the lower buckets in terms of the new contents. */
+    /*@ private normal_behavior
+      @   requires shape() && offs() && coupled() && ranged() && floors();
+      @   requires base == bucketStart[nb - 1] && pPre.length == (\bigint) off[nb - 1]
+      @       && (\forall \bigint k; 0 <= k && k < pPre.length; pPre[k] == elems[k]) && (\forall \bigint k; 0 <= k && k < pPre.length; (\bigint) pPre[k] == (\bigint) elems[k]);
+      @   requires (\forall int c; 0 <= c && c < nb - 1; (\forall int i; 0 <= i && i < lens[c];
+      @       (\bigint) off[c] + i < (\bigint) off[nb - 1] ==>
+      @       ((\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] == (\bigint) elems[(\bigint) off[c] + i]
+      @        && \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] == elems[(\bigint) off[c] + i])));
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int c; 0 <= c && c < nb - 1; (\forall int i; 0 <= i && i < lens[c];
+      @       (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] == bucketData[bucketStart[c] + i]
+      @       && \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] == bucketData[bucketStart[c] + i]
+      @       && bucketStart[c] + i < base));
+      @   ensures (\forall int c; 0 <= c && c < nb - 1; (\forall int i; 0 <= i && i < lens[c];
+      @       pivots[c] <= (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i]
+      @       && (0 < c ==> (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] <= pivots[c - 1])));
+      @   ensures (\forall int c; 0 <= c && c < np;
+      @       (\forall int k; 0 <= k && k < (\bigint) off[c + 1]; pivots[c] <= (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[k]));
+      @*/
+    private /*@ helper @*/ void splitLow(int base) {
+        lowIdx();
+        coupledUnf();
+        rangedUnf();
+        prefE();
+        coupledLow(base);
+        rangedLow();
+        floorsLow();
+    }
+
+    /** Verification lemma: the offset facts {@link #splitTop} needs, stated before the split. */
+    /*@ private normal_behavior
+      @   requires shape() && offs() && 1 <= nb && len == lens[nb - 1];
+      @   assignable \strictly_nothing;
+      @   ensures (\bigint) off[nb - 1] + len <= Integer.MAX_VALUE && (\bigint) off[0] == 0
+      @       && off.length == nb + 1 && 0 <= (\bigint) off[nb - 1];
+      @*/
+    private /*@ helper @*/ void topPre(int len) {
+    }
+
+    /** Verification lemma (after {@link #writeSplit}): the two new buckets in terms of the new contents. */
+        /** {@link #splitTop}, before the arena is written: the new top of the ghost contents, read off {@code b} and {@code moved}. */
+    /*@ private normal_behavior
+      @   requires 1 <= nb && nb == np + 1 && pivots != null && np <= pivots.length
+      @       && 1 <= kept && 1 <= movedLen && kept + movedLen == len
+      @       && b != null && moved != null && b.length >= len && moved.length >= len;
+      @   requires (\forall int t; 0 <= t && t < kept; p <= b[t])
+      @       && (\forall int t; 0 <= t && t < movedLen; moved[t] <= p)
+      @       && (0 < np ==> p <= pivots[np - 1])
+      @       && (0 < np ==> (\forall int t; 0 <= t && t < kept; b[t] <= pivots[np - 1]));
+      @   requires pKept.length == kept && pMoved.length == movedLen
+      @       && pKept == (\seq_def int t; 0; kept; b[t]) && pMoved == (\seq_def int t; 0; movedLen; moved[t]);
+      @   requires off.length == nb + 1 && 0 <= (\bigint) off[nb - 1] && pPre.length == (\bigint) off[nb - 1]
+      @       && (\forall \bigint k; 0 <= k && k < pPre.length; pPre[k] == elems[k]) && (\forall \bigint k; 0 <= k && k < pPre.length; (\bigint) pPre[k] == (\bigint) elems[k]);
+      @   requires 0 < np ==> (\forall int k; 0 <= k && k < (\bigint) off[nb - 1]; pivots[np - 1] <= (\bigint) elems[k]);
+      @   requires (\bigint) off[nb - 1] + len <= Integer.MAX_VALUE && (\bigint) off[0] == 0;
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int i; 0 <= i && i < kept;
+      @       (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + i] == b[i]
+      @       && \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + i] == b[i]
+      @       && p <= (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + i]
+      @       && (0 < np ==> (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + i] <= pivots[np - 1]));
+      @   ensures (\forall int i; 0 <= i && i < movedLen;
+      @       (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + kept + i] == moved[i]
+      @       && \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + kept + i] == moved[i]
+      @       && (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + kept + i] <= p);
+      @   ensures (\forall int k; 0 <= k && k < (\bigint) off[nb - 1] + kept; p <= (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[k]);
+      @   ensures \seq_concat(pPre, \seq_concat(pKept, pMoved)).length == (\bigint) off[nb - 1] + len;
+      @*/
+    private /*@ helper @*/ void splitTopSeq(int len, int kept, int movedLen, int[] b, int[] moved, int p) {
+    }
+
+    /** {@link #splitTop}, after the arena is written: the new top read off the arena. */
+    /*@ private normal_behavior
+      @   requires bucketData != null && b != null && moved != null && 0 <= base && 1 <= kept && 1 <= movedLen
+      @       && base + kept + movedLen <= bucketData.length && b.length >= kept && moved.length >= movedLen && off.length >= nb && 1 <= nb;
+      @   requires (\forall int t; 0 <= t && t < kept; bucketData[base + t] == b[t])
+      @       && (\forall int t; 0 <= t && t < movedLen; bucketData[base + kept + t] == moved[t]);
+      @   requires (\forall int i; 0 <= i && i < kept;
+      @       (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + i] == b[i] && \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + i] == b[i]);
+      @   requires (\forall int i; 0 <= i && i < movedLen;
+      @       (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + kept + i] == moved[i] && \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + kept + i] == moved[i]);
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int i; 0 <= i && i < kept;
+      @       (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + i] == bucketData[base + i] && \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + i] == bucketData[base + i]);
+      @   ensures (\forall int i; 0 <= i && i < movedLen;
+      @       (\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + kept + i] == bucketData[base + kept + i]
+      @       && \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[nb - 1] + kept + i] == bucketData[base + kept + i]);
+      @*/
+    private /*@ helper @*/ void splitData(int base, int kept, int movedLen, int[] b, int[] moved) {
+    }
+
+    /** Verification lemma (after the split): {@link #shape()}, from its facts on the old lower buckets and on each new bucket. */
+    /*@ private normal_behavior
+      @   requires shapePre();
+      @   assignable \strictly_nothing;
+      @   ensures shape();
+      @*/
+    private /*@ helper @*/ void shapePost() {
+    }
+
+    /** Verification lemma (after the split): {@link #offs()}, range by range. */
+    /*@ private normal_behavior
+      @   requires offsPre();
+      @   assignable \strictly_nothing;
+      @   ensures offs();
+      @*/
+    private /*@ helper @*/ void offsPost() {
+    }
+
+    /** Verification lemma (after the split): {@link #coupled()}, from the old lower buckets and each new bucket. */
+    /*@ private normal_behavior
+      @   requires coupledPre();
+      @   assignable \strictly_nothing;
+      @   ensures coupled();
+      @*/
+    private /*@ helper @*/ void coupledPost() {
+    }
+
+    /** Verification lemma (after the split): {@link #ranged()}, from the old lower buckets and each new bucket. */
+    /*@ private normal_behavior
+      @   requires rangedPre();
+      @   assignable \strictly_nothing;
+      @   ensures ranged();
+      @*/
+    private /*@ helper @*/ void rangedPost() {
+    }
+
+    /** Verification lemma (after the split): {@link #floors()}. */
+    /*@ private normal_behavior
+      @   requires floorsPre(kept, p);
+      @   assignable \strictly_nothing;
+      @   ensures floors();
+      @*/
+    private /*@ helper @*/ void floorsPost(int kept, int p) {
+    }
+
+    /** Writes the kept part {@code b[0 .. kept)}, then the moved part {@code moved[0 .. movedLen)}, to {@code bucketData[base ..]}. */
+    /*@ private normal_behavior
+      @   requires bucketData != null && b != null && moved != null && b != bucketData && moved != bucketData
+      @       && 0 <= base && 1 <= kept && 1 <= movedLen && kept + movedLen == len
+      @       && base + len <= bucketData.length && b.length >= len && moved.length >= len;
+      @   assignable bucketData[base .. base + len - 1];
+      @   ensures (\forall int t; 0 <= t && t < kept; bucketData[base + t] == b[t])
+      @       && (\forall int t; 0 <= t && t < movedLen; bucketData[base + kept + t] == moved[t]);
+      @*/
+    private /*@ helper @*/ void writeSplit(int base, int len, int kept, int movedLen, int[] b, int[] moved) {
         /*@ loop_invariant 0 <= ck && ck <= kept
           @   && (\forall int t; 0 <= t && t < ck; bucketData[base + t] == b[t]);
           @ assignable bucketData[base .. base + kept - 1];
@@ -804,32 +1709,201 @@ public class QuickHeap {
         for (int ck = 0; ck < kept; ck++) {
             bucketData[base + ck] = b[ck];
         }
-        lens[nb - 1] = kept;
-        // The kept prefix is exactly the shrunk bottom region; the moved elements take
-        // the vacated tail of the old region as the fresh bottom bucket.
-        bucketCap[nb - 1] = kept;
-        // ... and the moved elements into the fresh bottom bucket right after it.
         /*@ loop_invariant 0 <= cm && cm <= movedLen
-          @   && (\forall int t; 0 <= t && t < cm;
-          @        bucketData[base + kept + t] == moved[t]);
+          @   && (\forall int t; 0 <= t && t < kept; bucketData[base + t] == b[t])
+          @   && (\forall int t; 0 <= t && t < cm; bucketData[base + kept + t] == moved[t]);
           @ assignable bucketData[base + kept .. base + len - 1];
           @ decreases movedLen - cm;
           @*/
         for (int cm = 0; cm < movedLen; cm++) {
             bucketData[base + kept + cm] = moved[cm];
         }
+    }
+
+    /** Verification lemma: the bucket count is small enough to double the bookkeeping arrays. */
+    /*@ private normal_behavior
+      @   requires shape() && offs() && 1 < lens[nb - 1];
+      @   assignable \strictly_nothing;
+      @   ensures nb <= Integer.MAX_VALUE / 2 && nb == np + 1 && nb <= bucketStart.length && np <= pivots.length;
+      @*/
+    private /*@ helper @*/ void nbBound() {
+        offAt(nb - 1);
+    }
+
+    /** Makes room for one more bucket and one more pivot, keeping the invariant and every live entry. */
+    /*@ private normal_behavior
+      @   requires shape() && offs() && coupled() && ranged() && floors() && nb <= Integer.MAX_VALUE / 2
+      @       && nb == np + 1 && nb <= bucketStart.length && np <= pivots.length;
+      @   assignable bucketStart, bucketCap, lens, pivots;
+      @   ensures shape() && offs() && coupled() && ranged() && floors();
+      @   ensures nb < bucketStart.length && np < pivots.length;
+      @   ensures lens[nb - 1] == \old(lens[nb - 1]);
+      @   ensures (bucketStart == \old(bucketStart) && bucketCap == \old(bucketCap) && lens == \old(lens)
+      @       || \fresh(bucketStart) && \fresh(bucketCap) && \fresh(lens)) && (pivots == \old(pivots) || \fresh(pivots));
+      @*/
+    private /*@ helper @*/ void ensureRoom() {
         if (nb >= bucketStart.length) {
-            growBucketCapacity();
+            growBucketsInv();
         }
-        bucketStart[nb] = base + kept;
-        bucketCap[nb] = movedLen;
-        lens[nb] = movedLen;
-        nb++;
         if (np >= pivots.length) {
-            growPivotCapacity();
+            growPivotsInv();
         }
-        pivots[np] = p;
-        np++;
+    }
+
+    /** Verification lemma: the bottom bucket ends {@link #elems}. */
+    /*@ private normal_behavior
+      @   requires offs() && 1 <= nb && nb <= Integer.MAX_VALUE && len == lens[nb - 1];
+      @   assignable \strictly_nothing;
+      @   ensures (\bigint) off[nb - 1] + len == elems.length && 0 <= (\bigint) off[nb - 1];
+      @*/
+    private /*@ helper @*/ void splitOff(int len) {
+        offAt(nb - 1);
+    }
+
+    /** Verification lemma: every other bucket's region lies below the bottom bucket's, which fits the arena. */
+    /*@ private normal_behavior
+      @   requires shape() && base == bucketStart[nb - 1] && len == lens[nb - 1];
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int c; 0 <= c && c + 1 < nb; bucketStart[c] + bucketCap[c] <= base);
+      @   ensures 0 <= base && base + len <= bucketData.length && len <= bucketCap[nb - 1];
+      @*/
+    private /*@ helper @*/ void splitBelow(int base, int len) {
+    }
+
+    /** Verification lemma: the last pivot bounds every key below the bottom bucket. */
+    /*@ private normal_behavior
+      @   requires floors() && nb == np + 1 && 0 <= np && np <= Integer.MAX_VALUE - 1;
+      @   assignable \strictly_nothing;
+      @   ensures 0 < np ==> (\forall int k; 0 <= k && k < (\bigint) off[nb - 1]; pivots[np - 1] <= (\bigint) elems[k]);
+      @*/
+    private /*@ helper @*/ void splitFloor() {
+        if (np > 0) {
+            floorsAt(np - 1);
+        }
+    }
+
+    /** Verification lemma: {@link #pIn} is the suffix of {@link #elems} from the bottom bucket's offset. */
+    /*@ private normal_behavior
+      @   requires pIn.length == len && 0 <= (\bigint) off[nb - 1] && (\bigint) off[nb - 1] + len == elems.length
+      @       && (\forall int t; 0 <= t && t < len; pIn[t] == elems[(\bigint) off[nb - 1] + t]);
+      @   assignable \strictly_nothing;
+      @   ensures (\forall \bigint t; 0 <= t && t < pIn.length; pIn[t] == elems[(\bigint) off[nb - 1] + t]);
+      @*/
+    private /*@ helper @*/ void pInSuffix(int len) {
+    }
+
+    /** Records the keys before the bottom bucket in {@link #pPre}: {@link #elems} is {@code pPre} followed by {@link #pIn}. */
+    /*@ private normal_behavior
+      @   requires shape() && offs() && coupled() && ranged() && floors();
+      @   requires 0 <= (\bigint) off[nb - 1] && (\bigint) off[nb - 1] <= elems.length;
+      @   assignable pPre;
+      @   ensures shape() && offs() && coupled() && ranged() && floors();
+      @   ensures pPre.length == (\bigint) off[nb - 1]
+      @       && (\forall \bigint k; 0 <= k && k < pPre.length; pPre[k] == elems[k]) && (\forall \bigint k; 0 <= k && k < pPre.length; (\bigint) pPre[k] == (\bigint) elems[k]);
+      @   ensures (\forall int c; 0 <= c && c < nb - 1; (\forall int i; 0 <= i && i < lens[c];
+      @       (\bigint) off[c] + i < (\bigint) off[nb - 1] ==>
+      @       ((\bigint) \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] == (\bigint) elems[(\bigint) off[c] + i]
+      @        && \seq_concat(pPre, \seq_concat(pKept, pMoved))[(\bigint) off[c] + i] == elems[(\bigint) off[c] + i])));
+      @*/
+    private /*@ helper @*/ void prefixSet() {
+        //@ set pPre = \dl_seqSub(elems, 0, (\bigint) off[nb - 1]);
+    }
+
+    /** Verification lemma: {@link #elems} is {@link #pPre} followed by {@link #pIn}. */
+    /*@ private normal_behavior
+      @   requires pPre.length == (\bigint) off[nb - 1] && (\bigint) off[nb - 1] + pIn.length == elems.length
+      @       && (\forall \bigint k; 0 <= k && k < pPre.length; pPre[k] == elems[k])
+      @       && (\forall \bigint t; 0 <= t && t < pIn.length; pIn[t] == elems[(\bigint) off[nb - 1] + t]);
+      @   assignable \strictly_nothing;
+      @   ensures elems == \seq_concat(pPre, pIn);
+      @*/
+    private /*@ helper @*/ void concatHold() {
+    }
+
+    /** Verification lemma: replacing the bottom bucket's keys {@link #pIn} by the partition output permutes {@link #elems}. */
+    /*@ private normal_behavior
+      @   requires elems == \seq_concat(pPre, pIn) && \dl_seqPerm(\seq_concat(pKept, pMoved), pIn);
+      @   assignable \strictly_nothing;
+      @   ensures \dl_seqPerm(elems, \seq_concat(pPre, \seq_concat(pKept, pMoved)));
+      @*/
+    private /*@ helper @*/ void splitPermI() {
+        splitPerm();
+    }
+
+    /** Verification lemma: replacing a suffix {@code Y} of {@code S} by a permutation {@code X} of it permutes {@code S}. */
+    /*@ private normal_behavior
+      @   assignable \strictly_nothing;
+      @   ensures (\forall \seq S; (\forall \seq A; (\forall \seq X; (\forall \seq Y;
+      @       S == \seq_concat(A, Y) && \dl_seqPerm(X, Y) ==> \dl_seqPerm(S, \seq_concat(A, X))))));
+      @*/
+    private static /*@ helper @*/ void splitPerm() {
+    }
+
+    /** Verification lemma: permutation is transitive. */
+    /*@ private normal_behavior
+      @   assignable \strictly_nothing;
+      @   ensures (\forall \seq A; (\forall \seq B; (\forall \seq C;
+      @       \dl_seqPerm(A, B) && \dl_seqPerm(B, C) ==> \dl_seqPerm(A, C))));
+      @*/
+    private static /*@ helper @*/ void permTrans() {
+    }
+
+    /** Verification lemma: the bottom bucket of a non-empty heap is a non-empty arena slice. */
+    /*@ private normal_behavior
+      @   requires shape() && offs() && 0 < elems.length;
+      @   assignable \strictly_nothing;
+      @   ensures bucketData != null && bucketStart != null && lens != null && pivots != null
+      @       && 1 <= nb && nb <= bucketStart.length && nb <= lens.length && nb == np + 1 && np <= pivots.length
+      @       && nb <= Integer.MAX_VALUE && 1 <= lens[nb - 1] && 0 <= bucketStart[nb - 1]
+      @       && bucketStart[nb - 1] + lens[nb - 1] <= bucketData.length;
+      @*/
+    private /*@ helper @*/ void bottomShape() {
+    }
+
+    /** Verification lemma: the bottom bucket's slice of {@link #coupled()} (typed form). */
+    /*@ private normal_behavior
+      @   requires coupled() && 1 <= nb && nb <= Integer.MAX_VALUE && bucketData != null && bucketStart != null && lens != null
+      @       && nb <= bucketStart.length && nb <= lens.length && base == bucketStart[nb - 1];
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int t; 0 <= t && t < lens[nb - 1];
+      @       bucketData[base + t] == elems[(\bigint) off[nb - 1] + t]);
+      @*/
+    private /*@ helper @*/ void bottomSlice(int base) {
+        sliceAtInt(nb - 1);
+    }
+
+    /** Verification lemma: bucket {@code b}'s slice of {@link #coupled()} (int form). */
+    /*@ private normal_behavior
+      @   requires coupled() && 0 <= b && b < nb;
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int i; 0 <= i && i < lens[b];
+      @       elems[(\bigint) off[b] + i] == bucketData[bucketStart[b] + i]);
+      @*/
+    private /*@ helper @*/ void sliceAtInt(int b) {
+    }
+
+    /** Verification lemma: bucket {@code b}'s slice of {@link #ranged()} (upper bounds). */
+    /*@ private normal_behavior
+      @   requires ranged() && 0 < b && b < nb;
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int i; 0 <= i && i < lens[b]; (\bigint) elems[(\bigint) off[b] + i] <= pivots[b - 1]);
+      @*/
+    private /*@ helper @*/ void rangedHi(int b) {
+    }
+
+    /** Verification lemma: the last pivot bounds the bottom bucket's arena slice from above. */
+    /*@ private normal_behavior
+      @   requires coupled() && ranged() && nb == np + 1 && 0 <= np && nb <= Integer.MAX_VALUE && bucketData != null && bucketStart != null
+      @       && lens != null && pivots != null && nb <= bucketStart.length && nb <= lens.length && np <= pivots.length
+      @       && base == bucketStart[nb - 1];
+      @   assignable \strictly_nothing;
+      @   ensures 0 < np ==> (\forall int t; 0 <= t && t < lens[nb - 1]; bucketData[base + t] <= pivots[np - 1]);
+      @*/
+    private /*@ helper @*/ void bottomHi(int base) {
+        if (np > 0) {
+            sliceAt(nb - 1);
+            rangedHi(nb - 1);
+        }
     }
 
     /** Verification lemma: moving the last element {@code x} of a sequence to the front permutes it. */
@@ -1569,6 +2643,8 @@ public class QuickHeap {
       @       && bucketCap.length == 2 * \old(bucketCap.length)
       @       && lens.length == 2 * \old(lens.length);
       @   ensures nb == \old(nb) && np == \old(np) && size_ == \old(size_);
+      @   ensures \fresh(bucketStart) && \fresh(bucketCap) && \fresh(lens)
+      @       && bucketStart != bucketCap && bucketStart != lens && bucketCap != lens;
       @   ensures (\forall int i; 0 <= i && i < nb;
       @            bucketStart[i] == \old(bucketStart[i])
       @            && bucketCap[i] == \old(bucketCap[i])
@@ -1596,16 +2672,205 @@ public class QuickHeap {
         lens = nl;
     }
 
+    /** Doubles the outer bucket bookkeeping arrays, keeping the live entries and the invariant predicates. */
+    /*@ private normal_behavior
+      @   requires shape() && offs() && coupled() && ranged() && floors();
+      @   requires bucketStart.length <= Integer.MAX_VALUE / 2;
+      @   assignable bucketStart, bucketCap, lens;
+      @   ensures shape() && offs() && coupled() && ranged() && floors();
+      @   ensures nb < bucketStart.length && nb == \old(nb) && np == \old(np)
+      @       && lens[nb - 1] == \old(lens[nb - 1]);
+      @   ensures \fresh(bucketStart) && \fresh(bucketCap) && \fresh(lens);
+      @*/
+    private /*@ helper @*/ void growBucketsInv() {
+        shapeOnFrom();
+        offsOnFrom();
+        coupledOnFrom();
+        rangedOnFrom();
+        int[] os = bucketStart;
+        int[] oc = bucketCap;
+        int[] ol = lens;
+        growBucketCapacity();
+        afterGrowB(os, oc, ol);
+        shapeOnBk(os, oc, ol);
+        offsOnBk(ol);
+        coupledOnBk(os, ol);
+        rangedOnBk(ol);
+        shapeIs();
+        offsIs();
+        coupledIs();
+        rangedIs();
+    }
+
+    /** Verification lemma: room and the bottom bucket's length after doubling the bookkeeping arrays. */
+    /*@ private normal_behavior
+      @   requires os != null && oc != null && ol != null && lens != null && bucketStart != null
+      @       && 1 <= nb && nb <= os.length && bucketStart.length == 2 * os.length
+      @       && (\forall int i; 0 <= i && i < nb; bucketStart[i] == os[i] && bucketCap[i] == oc[i] && lens[i] == ol[i]);
+      @   assignable \strictly_nothing;
+      @   ensures nb < bucketStart.length && lens[nb - 1] == ol[nb - 1];
+      @*/
+    private /*@ helper @*/ void afterGrowB(int[] os, int[] oc, int[] ol) {
+    }
+
+    /** Verification lemma: {@link #offs()} as {@link #offsOn} of the current lens array. */
+    /*@ private normal_behavior
+      @   requires offs();
+      @   assignable \strictly_nothing;
+      @   ensures offsOn(lens);
+      @*/
+    private /*@ helper @*/ void offsOnFrom() {
+    }
+
+    /** Verification lemma: {@link #coupled()} as {@link #coupledOn} of the current arrays. */
+    /*@ private normal_behavior
+      @   requires coupled();
+      @   assignable \strictly_nothing;
+      @   ensures coupledOn(bucketStart, lens);
+      @*/
+    private /*@ helper @*/ void coupledOnFrom() {
+    }
+
+    /** Verification lemma: the unquantified part of {@link #shapeOnBk}. */
+    /*@ private normal_behavior
+      @   requires shapeOn(os, oc, ol, pivots);
+      @   requires s != null && c != null && l != null && pivots != null
+      @       && s != c && s != l && s != pivots && c != l && c != pivots && l != pivots
+      @       && s != bucketData && c != bucketData && l != bucketData
+      @       && s.length == c.length && c.length == l.length && s.length >= nb
+      @       && (\forall int i; 0 <= i && i < nb; s[i] == os[i] && c[i] == oc[i] && l[i] == ol[i]);
+      @   assignable \strictly_nothing;
+      @   ensures bucketData != null && s != null && c != null && l != null && pivots != null
+      @       && bucketData != s && bucketData != c && bucketData != l
+      @       && bucketData != pivots && s != c && s != l
+      @       && s != pivots && c != l && c != pivots && l != pivots
+      @       && nb <= Integer.MAX_VALUE
+      @       && 0 <= np && nb == np + 1
+      @       && s.length == c.length && c.length == l.length
+      @       && s.length >= nb && pivots.length >= np && size_ <= Integer.MAX_VALUE / 2;
+      @*/
+    private /*@ helper @*/ void shapeBkA(int[] s, int[] c, int[] l, int[] os, int[] oc, int[] ol) {
+    }
+
+    /** Verification lemma: the region part of {@link #shapeOnBk}. */
+    /*@ private normal_behavior
+      @   requires shapeOn(os, oc, ol, pivots);
+      @   requires s != null && c != null && l != null && pivots != null
+      @       && s != c && s != l && s != pivots && c != l && c != pivots && l != pivots
+      @       && s != bucketData && c != bucketData && l != bucketData
+      @       && s.length == c.length && c.length == l.length && s.length >= nb
+      @       && (\forall int i; 0 <= i && i < nb; s[i] == os[i] && c[i] == oc[i] && l[i] == ol[i]);
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int b; 0 <= b && b < nb;
+      @        0 <= s[b] && 0 < c[b] && 0 <= l[b]
+      @        && l[b] <= c[b]
+      @        && s[b] + c[b] <= bucketData.length)
+      @   && (\forall int b; 0 <= b && b + 1 < nb;
+      @        s[b] + c[b] <= s[b + 1])
+      @   && (\forall int i, j; 0 <= i && i < j && j < nb;
+      @        s[i] + c[i] <= s[j]);
+      @*/
+    private /*@ helper @*/ void shapeBkB(int[] s, int[] c, int[] l, int[] os, int[] oc, int[] ol) {
+    }
+
+    /** Verification lemma: the bucket-length part of {@link #shapeOnBk}. */
+    /*@ private normal_behavior
+      @   requires shapeOn(os, oc, ol, pivots);
+      @   requires s != null && c != null && l != null && pivots != null
+      @       && s != c && s != l && s != pivots && c != l && c != pivots && l != pivots
+      @       && s != bucketData && c != bucketData && l != bucketData
+      @       && s.length == c.length && c.length == l.length && s.length >= nb
+      @       && (\forall int i; 0 <= i && i < nb; s[i] == os[i] && c[i] == oc[i] && l[i] == ol[i]);
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int b; 0 <= b && b + 1 < nb; 1 <= l[b])
+      @   && (0 < size_ ==> 1 <= l[nb - 1])
+      @   && (size_ == 0 <==> (nb == 1 && l[0] == 0));
+      @*/
+    private /*@ helper @*/ void shapeBkD(int[] s, int[] c, int[] l, int[] os, int[] oc, int[] ol) {
+    }
+
+    /** Verification lemma: {@link #shapeOn} carries over to fresh bookkeeping arrays that agree on the live buckets. */
+    /*@ private normal_behavior
+      @   requires shapeOn(os, oc, ol, pivots) && bucketStart != null && bucketCap != null && lens != null
+      @       && bucketStart != bucketCap && bucketStart != lens && bucketCap != lens
+      @       && bucketStart != bucketData && bucketCap != bucketData && lens != bucketData
+      @       && bucketStart != pivots && bucketCap != pivots && lens != pivots
+      @       && bucketStart.length == bucketCap.length && bucketCap.length == lens.length && bucketStart.length >= nb
+      @       && (\forall int i; 0 <= i && i < nb; bucketStart[i] == os[i] && bucketCap[i] == oc[i] && lens[i] == ol[i]);
+      @   assignable \strictly_nothing;
+      @   ensures shapeOn(bucketStart, bucketCap, lens, pivots);
+      @*/
+    private /*@ helper @*/ void shapeOnBk(int[] os, int[] oc, int[] ol) {
+        shapeBkA(bucketStart, bucketCap, lens, os, oc, ol);
+        shapeBkB(bucketStart, bucketCap, lens, os, oc, ol);
+        shapeBkD(bucketStart, bucketCap, lens, os, oc, ol);
+        pivotsDesc(os, oc, ol);
+        mkShapeOn(bucketStart, bucketCap, lens, pivots);
+    }
+
+    /** Verification lemma: the pivot-order part of {@link #shapeOn}. */
+    /*@ private normal_behavior
+      @   requires shapeOn(os, oc, ol, pivots);
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int i, j; 0 <= i && i <= j && j < np; pivots[i] >= pivots[j]);
+      @*/
+    private /*@ helper @*/ void pivotsDesc(int[] os, int[] oc, int[] ol) {
+    }
+
+    /** Verification lemma: {@link #offsOn} carries over to a lens array that agrees on the live buckets. */
+    /*@ private normal_behavior
+      @   requires offsOn(ol) && lens != null && ol != null
+      @       && (\forall int i; 0 <= i && i < nb; lens[i] == ol[i]);
+      @   assignable \strictly_nothing;
+      @   ensures offsOn(lens);
+      @*/
+    private /*@ helper @*/ void offsOnBk(int[] ol) {
+    }
+
+    /** Verification lemma: {@link #coupledOn} carries over to start/lens arrays that agree on the live buckets. */
+    /*@ private normal_behavior
+      @   requires coupledOn(os, ol) && bucketStart != null && lens != null && os != null && ol != null
+      @       && (\forall int i; 0 <= i && i < nb; bucketStart[i] == os[i] && lens[i] == ol[i]);
+      @   assignable \strictly_nothing;
+      @   ensures coupledOn(bucketStart, lens);
+      @*/
+    private /*@ helper @*/ void coupledOnBk(int[] os, int[] ol) {
+    }
+
+    /** Verification lemma: {@link #rangedOn} carries over to a lens array that agrees on the live buckets. */
+    /*@ private normal_behavior
+      @   requires rangedOn(ol, pivots) && lens != null && ol != null && pivots != null
+      @       && (\forall int i; 0 <= i && i < nb; lens[i] == ol[i]);
+      @   assignable \strictly_nothing;
+      @   ensures rangedOn(lens, pivots);
+      @*/
+    private /*@ helper @*/ void rangedOnBk(int[] ol) {
+    }
+
+    /** Verification lemma: the array and length facts of {@link #shape()} that growth needs. */
+    /*@ private normal_behavior
+      @   requires shape();
+      @   assignable \strictly_nothing;
+      @   ensures bucketStart != null && bucketCap != null && lens != null && pivots != null && bucketData != null
+      @       && 0 <= np && np <= pivots.length && 0 <= nb && nb <= bucketStart.length
+      @       && bucketStart.length == bucketCap.length && bucketCap.length == lens.length
+      @       && bucketStart != bucketCap && bucketStart != lens && bucketCap != lens
+      @       && pivots != bucketStart && pivots != bucketCap && pivots != lens
+      @       && bucketData != bucketStart && bucketData != bucketCap && bucketData != lens && bucketData != pivots;
+      @*/
+    private /*@ helper @*/ void lenFacts() {
+    }
+
     /** Doubles the pivot array, preserving the live pivots. */
     /*@ private normal_behavior
       @   requires pivots != null && pivots.length <= Integer.MAX_VALUE / 2 && 0 <= np && np <= pivots.length;
       @   assignable pivots;
-      @   ensures pivots.length == 2 * \old(pivots.length);
+      @   ensures pivots.length == 2 * \old(pivots.length) + 1 && \fresh(pivots);
       @   ensures nb == \old(nb) && np == \old(np) && size_ == \old(size_);
       @   ensures (\forall int i; 0 <= i && i < np; pivots[i] == \old(pivots[i]));
       @*/
     private /*@ helper @*/ void growPivotCapacity() {
-        int n = 2 * pivots.length;
+        int n = 2 * pivots.length + 1;
         int[] npivots = new int[n];
         /*@ loop_invariant 0 <= i && i <= pivots.length && npivots.length == n
           @   && (\forall int t; 0 <= t && t < i; npivots[t] == \old(pivots[t]));
@@ -1616,6 +2881,259 @@ public class QuickHeap {
             npivots[i] = pivots[i];
         }
         pivots = npivots;
+    }
+
+    /** Doubles the pivot array, keeping the live pivots and the invariant predicates. */
+    /*@ private normal_behavior
+      @   requires shape() && offs() && coupled() && ranged() && floors();
+      @   requires pivots.length <= Integer.MAX_VALUE / 2;
+      @   assignable pivots;
+      @   ensures shape() && offs() && coupled() && ranged() && floors();
+      @   ensures pivots.length == 2 * \old(pivots.length) + 1 && \fresh(pivots);
+      @   ensures nb == \old(nb) && np == \old(np) && size_ == \old(size_);
+      @   ensures (\forall int i; 0 <= i && i < np; pivots[i] == \old(pivots[i]));
+      @*/
+    private /*@ helper @*/ void growPivotsInv() {
+        pivotsOn();
+        int[] op = pivots;
+        growPivotCapacity();
+        shapeOnPv(op);
+        opShift(op);
+        rangedOnPv(op);
+        floorsOnPv(op);
+        shapeIs();
+        rangedIs();
+        floorsIs();
+    }
+
+    /** Verification lemma: the pivot-reading predicates, stated over the current arrays as parameters. */
+    /*@ private normal_behavior
+      @   requires shape() && ranged() && floors();
+      @   assignable \strictly_nothing;
+      @   ensures shapeOn(bucketStart, bucketCap, lens, pivots) && rangedOn(lens, pivots) && floorsOn(pivots);
+      @*/
+    private /*@ helper @*/ void pivotsOn() {
+        shapeOnFrom();
+        rangedOnFrom();
+        floorsOnFrom();
+    }
+
+    /** Verification lemma: {@link #shape()} as {@link #shapeOn} of the current arrays. */
+    /*@ private normal_behavior
+      @   requires shape();
+      @   assignable \strictly_nothing;
+      @   ensures shapeOn(bucketStart, bucketCap, lens, pivots);
+      @*/
+    private /*@ helper @*/ void shapeOnFrom() {
+    }
+
+    /** Verification lemma: {@link #ranged()} as {@link #rangedOn} of the current arrays. */
+    /*@ private normal_behavior
+      @   requires ranged();
+      @   assignable \strictly_nothing;
+      @   ensures rangedOn(lens, pivots);
+      @*/
+    private /*@ helper @*/ void rangedOnFrom() {
+    }
+
+    /** Verification lemma: {@link #floors()} as {@link #floorsOn} of the current pivots. */
+    /*@ private normal_behavior
+      @   requires floors();
+      @   assignable \strictly_nothing;
+      @   ensures floorsOn(pivots);
+      @*/
+    private /*@ helper @*/ void floorsOnFrom() {
+    }
+
+    /** Verification lemma: {@link #shapeOn} carries over to a fresh pivot array that agrees on the live pivots. */
+    /*@ private normal_behavior
+      @   requires shapeOn(bucketStart, bucketCap, lens, op) && pivots != null && pivots.length >= np
+      @       && pivots != bucketData && pivots != bucketStart && pivots != bucketCap && pivots != lens
+      @       && (\forall int i; 0 <= i && i < np; pivots[i] == op[i]);
+      @   assignable \strictly_nothing;
+      @   ensures shapeOn(bucketStart, bucketCap, lens, pivots);
+      @*/
+    private /*@ helper @*/ void shapeOnPv(int[] op) {
+    }
+
+    /** Verification lemma: {@link #rangedOn} carries over to a pivot array that agrees on the live pivots. */
+    /*@ private normal_behavior
+      @   requires rangedOn(lens, op) && pivots != null && op != null && nb == np + 1 && 0 <= np
+      @       && (\forall int i; 0 <= i && i < np; pivots[i] == op[i])
+      @       && (\forall int b; 1 <= b && b < nb; pivots[b - 1] == op[b - 1]);
+      @   assignable \strictly_nothing;
+      @   ensures rangedOn(lens, pivots);
+      @*/
+    private /*@ helper @*/ void rangedOnPv(int[] op) {
+    }
+
+    /** Verification lemma: index-shifted form of the live-pivot agreement with {@code op}. */
+    /*@ private normal_behavior
+      @   requires pivots != null && op != null && nb == np + 1 && 0 <= np
+      @       && (\forall int i; 0 <= i && i < np; pivots[i] == op[i]);
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int b; 1 <= b && b < nb; pivots[b - 1] == op[b - 1]);
+      @*/
+    private /*@ helper @*/ void opShift(int[] op) {
+    }
+
+    /** Verification lemma: {@link #floorsOn} carries over to a pivot array that agrees on the live pivots. */
+    /*@ private normal_behavior
+      @   requires floorsOn(op) && pivots != null && op != null
+      @       && (\forall int i; 0 <= i && i < np; pivots[i] == op[i]);
+      @   assignable \strictly_nothing;
+      @   ensures floorsOn(pivots);
+      @*/
+    private /*@ helper @*/ void floorsOnPv(int[] op) {
+    }
+
+    /** Verification lemma: the unquantified part of {@code shapeOn(...)}. */
+    /*@ private normal_behavior
+      @   requires shape();
+      @   requires s != null && c != null && l != null && pv != null
+      @       && s != c && s != l && s != pv && c != l && c != pv && l != pv
+      @       && s != bucketData && c != bucketData && l != bucketData && pv != bucketData
+      @       && s.length == c.length && c.length == l.length && s.length >= nb && pv.length >= np
+      @       && (\forall int i; 0 <= i && i < nb; s[i] == bucketStart[i] && c[i] == bucketCap[i] && l[i] == lens[i])
+      @       && (\forall int i; 0 <= i && i < np; pv[i] == pivots[i]);
+      @   assignable \strictly_nothing;
+      @   ensures bucketData != null && s != null && c != null && l != null && pv != null
+      @       && bucketData != s && bucketData != c && bucketData != l
+      @       && bucketData != pv && s != c && s != l
+      @       && s != pv && c != l && c != pv && l != pv
+      @       && nb <= Integer.MAX_VALUE
+      @       && 0 <= np && nb == np + 1
+      @       && s.length == c.length && c.length == l.length
+      @       && s.length >= nb && pv.length >= np && size_ <= Integer.MAX_VALUE / 2;
+      @*/
+    private /*@ helper @*/ void shapeOnA(int[] s, int[] c, int[] l, int[] pv) {
+    }
+
+    /** Verification lemma: the region part of {@code shapeOn(...)}. */
+    /*@ private normal_behavior
+      @   requires shape();
+      @   requires s != null && c != null && l != null && pv != null
+      @       && s != c && s != l && s != pv && c != l && c != pv && l != pv
+      @       && s != bucketData && c != bucketData && l != bucketData && pv != bucketData
+      @       && s.length == c.length && c.length == l.length && s.length >= nb && pv.length >= np
+      @       && (\forall int i; 0 <= i && i < nb; s[i] == bucketStart[i] && c[i] == bucketCap[i] && l[i] == lens[i])
+      @       && (\forall int i; 0 <= i && i < np; pv[i] == pivots[i]);
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int b; 0 <= b && b < nb;
+      @        0 <= s[b] && 0 < c[b] && 0 <= l[b]
+      @        && l[b] <= c[b]
+      @        && s[b] + c[b] <= bucketData.length)
+      @   && (\forall int b; 0 <= b && b + 1 < nb;
+      @        s[b] + c[b] <= s[b + 1])
+      @   && (\forall int i, j; 0 <= i && i < j && j < nb;
+      @        s[i] + c[i] <= s[j]);
+      @*/
+    private /*@ helper @*/ void shapeOnB(int[] s, int[] c, int[] l, int[] pv) {
+    }
+
+    /** Verification lemma: the pivot-order part of {@code shapeOn(...)}. */
+    /*@ private normal_behavior
+      @   requires shape();
+      @   requires s != null && c != null && l != null && pv != null
+      @       && s != c && s != l && s != pv && c != l && c != pv && l != pv
+      @       && s != bucketData && c != bucketData && l != bucketData && pv != bucketData
+      @       && s.length == c.length && c.length == l.length && s.length >= nb && pv.length >= np
+      @       && (\forall int i; 0 <= i && i < nb; s[i] == bucketStart[i] && c[i] == bucketCap[i] && l[i] == lens[i])
+      @       && (\forall int i; 0 <= i && i < np; pv[i] == pivots[i]);
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int i, j; 0 <= i && i <= j && j < np; pv[i] >= pv[j]);
+      @*/
+    private /*@ helper @*/ void shapeOnC(int[] s, int[] c, int[] l, int[] pv) {
+    }
+
+    /** Verification lemma: the bucket-length part of {@code shapeOn(...)}. */
+    /*@ private normal_behavior
+      @   requires shape();
+      @   requires s != null && c != null && l != null && pv != null
+      @       && s != c && s != l && s != pv && c != l && c != pv && l != pv
+      @       && s != bucketData && c != bucketData && l != bucketData && pv != bucketData
+      @       && s.length == c.length && c.length == l.length && s.length >= nb && pv.length >= np
+      @       && (\forall int i; 0 <= i && i < nb; s[i] == bucketStart[i] && c[i] == bucketCap[i] && l[i] == lens[i])
+      @       && (\forall int i; 0 <= i && i < np; pv[i] == pivots[i]);
+      @   assignable \strictly_nothing;
+      @   ensures (\forall int b; 0 <= b && b + 1 < nb; 1 <= l[b])
+      @   && (0 < size_ ==> 1 <= l[nb - 1])
+      @   && (size_ == 0 <==> (nb == 1 && l[0] == 0));
+      @*/
+    private /*@ helper @*/ void shapeOnD(int[] s, int[] c, int[] l, int[] pv) {
+    }
+
+    /** Verification lemma: {@link #shapeOn} from its conjuncts. */
+    /*@ private normal_behavior
+      @   requires bucketData != null && s != null && c != null && l != null && pv != null
+      @       && bucketData != s && bucketData != c && bucketData != l
+      @       && bucketData != pv && s != c && s != l
+      @       && s != pv && c != l && c != pv && l != pv
+      @       && nb <= Integer.MAX_VALUE
+      @       && 0 <= np && nb == np + 1
+      @       && s.length == c.length && c.length == l.length
+      @       && s.length >= nb && pv.length >= np && size_ <= Integer.MAX_VALUE / 2;
+      @   requires (\forall int b; 0 <= b && b < nb;
+      @        0 <= s[b] && 0 < c[b] && 0 <= l[b]
+      @        && l[b] <= c[b]
+      @        && s[b] + c[b] <= bucketData.length)
+      @   && (\forall int b; 0 <= b && b + 1 < nb;
+      @        s[b] + c[b] <= s[b + 1])
+      @   && (\forall int i, j; 0 <= i && i < j && j < nb;
+      @        s[i] + c[i] <= s[j]);
+      @   requires (\forall int i, j; 0 <= i && i <= j && j < np; pv[i] >= pv[j]);
+      @   requires (\forall int b; 0 <= b && b + 1 < nb; 1 <= l[b])
+      @   && (0 < size_ ==> 1 <= l[nb - 1])
+      @   && (size_ == 0 <==> (nb == 1 && l[0] == 0));
+      @   assignable \strictly_nothing;
+      @   ensures shapeOn(s, c, l, pv);
+      @*/
+    private /*@ helper @*/ void mkShapeOn(int[] s, int[] c, int[] l, int[] pv) {
+    }
+
+    /** Verification lemma: {@link #shapeOn} of the current arrays is {@link #shape()}. */
+    /*@ private normal_behavior
+      @   requires shapeOn(bucketStart, bucketCap, lens, pivots);
+      @   assignable \strictly_nothing;
+      @   ensures shape();
+      @*/
+    private /*@ helper @*/ void shapeIs() {
+    }
+
+    /** Verification lemma: {@link #offsOn} of the current lens array is {@link #offs()}. */
+    /*@ private normal_behavior
+      @   requires offsOn(lens);
+      @   assignable \strictly_nothing;
+      @   ensures offs();
+      @*/
+    private /*@ helper @*/ void offsIs() {
+    }
+
+    /** Verification lemma: {@link #coupledOn} of the current arrays is {@link #coupled()}. */
+    /*@ private normal_behavior
+      @   requires coupledOn(bucketStart, lens);
+      @   assignable \strictly_nothing;
+      @   ensures coupled();
+      @*/
+    private /*@ helper @*/ void coupledIs() {
+    }
+
+    /** Verification lemma: {@link #rangedOn} of the current arrays is {@link #ranged()}. */
+    /*@ private normal_behavior
+      @   requires rangedOn(lens, pivots);
+      @   assignable \strictly_nothing;
+      @   ensures ranged();
+      @*/
+    private /*@ helper @*/ void rangedIs() {
+    }
+
+    /** Verification lemma: {@link #floorsOn} of the current pivot array is {@link #floors()}. */
+    /*@ private normal_behavior
+      @   requires floorsOn(pivots);
+      @   assignable \strictly_nothing;
+      @   ensures floors();
+      @*/
+    private /*@ helper @*/ void floorsIs() {
     }
 
     /**
@@ -1651,6 +3169,7 @@ public class QuickHeap {
      * are moved to {@code moved}; all others are compacted into {@code b[0..\res)}. The pivot
      * element itself is always kept.
      *
+     * @param hi an upper bound of {@code b[0..len)} (verification aid: the result parts keep it)
      * @return the number of kept elements {@code k}; the caller derives the number of moved
      *         elements as {@code len - k}.
      */
@@ -1658,8 +3177,11 @@ public class QuickHeap {
     /*@ private normal_behavior
       @   requires b != null && moved != null && b != moved
       @       && 1 < len && len <= b.length && len <= moved.length
-      @       && 0 <= pidx && pidx < len;
+      @       && 0 <= pidx && pidx < len
+      @       && (\forall int t; 0 <= t && t < len; b[t] <= hi);
       @   assignable b[*], moved[*], pKept, pMoved, pIn;
+      @   ensures (\forall int j; 0 <= j && j < \result; b[j] <= hi)
+      @       && (\forall int j; 0 <= j && j < len - \result; moved[j] <= hi);
       @   ensures 1 <= \result && \result <= len;
       @   ensures (\forall int j; 0 <= j && j < \result; b[j] >= \old(b[pidx]));
       @   ensures (\forall int j; 0 <= j && j < len - \result; moved[j] <= \old(b[pidx]));
@@ -1670,7 +3192,7 @@ public class QuickHeap {
       @       && (\forall int t; 0 <= t && t < len; pIn[t] == \old(b[t]))
       @       && \dl_seqPerm(\seq_concat(pKept, pMoved), pIn);
       @*/
-    private static /*@ helper @*/ int partition(int[] b, int len, int pidx, int[] moved) {
+    private static /*@ helper @*/ int partition(int[] b, int len, int pidx, int[] moved, int hi) {
         // Snapshot of the pre-partition input (verification only): the scan reasons against it.
         //@ ghost \seq O0 = \seq_empty;
         //@ set O0 = (\seq_def int t; 0; len; b[t]);
@@ -1685,6 +3207,9 @@ public class QuickHeap {
           @   && O0.length == len && O0[pidx] == p
           @   && (\forall int t; 0 <= t && t < k; b[t] >= p)
           @   && (\forall int t; 0 <= t && t < m; moved[t] <= p)
+          @   && (\forall int t; 0 <= t && t < k; b[t] <= hi)
+          @   && (\forall int t; 0 <= t && t < m; moved[t] <= hi)
+          @   && (\forall int t; j <= t && t < len; b[t] <= hi)
           @   && (\forall int t; j <= t && t < len; O0[t] == b[t])
           @   && (pidx < j ==> 1 <= k)
           @   && (m == 0 ==> (\forall int t; 0 <= t && t < j; b[t] == O0[t]))

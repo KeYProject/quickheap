@@ -85,17 +85,20 @@ XMX="${KEY_XMX:-3g}"
 # and stay open in the next. A constant identity hash makes the search order, and therefore the
 # outcome, the same in every run; it costs speed (identity-hashed maps degrade to collision
 # lists). Set KEY_JAVA_OPTS= (empty) to run with the JVM default.
+# -XX:-UsePerfData: the JVM's performance counters are memory-mapped from
+# /tmp/hsperfdata_<user>; a /tmp cleanup that empties it crashes every running KeY JVM with
+# SIGBUS (seen 2026-12-19). KeY does not need the counters.
 if [ "${KEY_JAVA_OPTS+set}" = set ]; then
   JAVA_OPTS="$KEY_JAVA_OPTS"
 else
-  JAVA_OPTS="-XX:+UnlockExperimentalVMOptions -XX:hashCode=2"
+  JAVA_OPTS="-XX:+UnlockExperimentalVMOptions -XX:hashCode=2 -XX:-UsePerfData"
 fi
 
 # Prove one row; writes "<theorem>\t<status>\t<secs>\t<name>" to $PROOF_DIR/.row-<theorem>.tsv
 # and a human-readable report to $PROOF_DIR/.row-<theorem>.txt (printed in list order later).
 prove_row() {
   local name="$1" theorem="$2" overrides="${3:-}"
-  local RUNLOG PROOF OUTPUT RC PARSED STATUS SECS REPORT ROW_KEY kv k v
+  local RUNLOG PROOF OUTPUT RC PARSED STATUS SECS REPORT ROW_KEY kv k v ROW_XMX="$XMX"
   RUNLOG="$(mktemp)"
   # Per-row strategy overrides (column 3: KEY=VALUE[,KEY=VALUE...]). Only proof-search
   # strategy options (*_OPTIONS_KEY*) may be overridden; they steer the automatic search and
@@ -107,6 +110,16 @@ prove_row() {
     IFS=',' read -ra kvs <<< "$overrides"
     for kv in "${kvs[@]}"; do
       k="${kv%%=*}"; v="${kv#*=}"
+      # MAX_STEPS=<n> raises this row's step budget (a search limit, not a logic change).
+      if [[ "$k" == MAX_STEPS && "$v" =~ ^[0-9]+$ ]]; then
+        sed -i "s/\"MaximumNumberOfAutomaticApplications\" : [0-9]*/\"MaximumNumberOfAutomaticApplications\" : $v/" "$ROW_KEY"
+        continue
+      fi
+      # XMX=<size> raises this row's JVM heap (e.g. XMX=16g).
+      if [[ "$k" == XMX && "$v" =~ ^[0-9]+[gm]$ ]]; then
+        ROW_XMX="$v"
+        continue
+      fi
       if ! [[ "$k" =~ ^[A-Z0-9_]*OPTIONS_KEY[0-9]*$ && "$v" =~ ^[A-Z0-9_]+$ ]] \
          || ! grep -q "\"$k\" : " "$ROW_KEY"; then
         echo "== proving $theorem ==" > "$PROOF_DIR/.row-$theorem.txt"
@@ -134,7 +147,7 @@ prove_row() {
     ROW_TMP="$(mktemp -d)"
     rm -f "$PROOF"
     set +e
-    OUTPUT="$(timeout "$((GUARD_S + 90))" java -Xmx"$XMX" "${JOPTS[@]}" -Djava.io.tmpdir="$ROW_TMP" -jar "$CLI_JAR" prove \
+    OUTPUT="$(timeout "$((GUARD_S + 90))" java -Xmx"$ROW_XMX" "${JOPTS[@]}" -Djava.io.tmpdir="$ROW_TMP" -jar "$CLI_JAR" prove \
         --choose-contract "$name" \
         --timeout "$TIMEOUT_MS" \
         --proof "$PROOF" \
