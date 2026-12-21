@@ -14,7 +14,7 @@
 # Rows run in parallel, at most KEY_JOBS at a time (default: nproc; KEY_JOBS=1 = sequential).
 # A row that ends open or timed out is retried up to KEY_RETRIES more times (default 2).
 # Each KeY run gets a Java heap of KEY_XMX (default 3g) and the JVM options KEY_JAVA_OPTS
-# (default: constant identity hash, which makes the proof search deterministic).
+# (default: -XX:-UsePerfData).
 #
 # Saved proofs land in verify/proofs/<theorem>.proof.gz (gzipped) for every row: a closed proof for a
 # closed contract, and a partial proof (header '// KEY_PROOF_STATUS open <n>') otherwise.
@@ -81,18 +81,13 @@ JOBS="${KEY_JOBS:-$(nproc 2>/dev/null || echo 1)}"
 RETRIES="${KEY_RETRIES:-2}"
 XMX="${KEY_XMX:-3g}"
 # KEY_XMX_MAX (optional) caps per-row XMX= overrides, e.g. on CI runners with 16 GB of RAM.
-# KeY's automatic proof search depends on iteration order over identity-hashed collections,
-# so with the JVM's default (per-run random) identity hashes the same row can close in one run
-# and stay open in the next. A constant identity hash makes the search order, and therefore the
-# outcome, the same in every run; it costs speed (identity-hashed maps degrade to collision
-# lists). Set KEY_JAVA_OPTS= (empty) to run with the JVM default.
 # -XX:-UsePerfData: the JVM's performance counters are memory-mapped from
 # /tmp/hsperfdata_<user>; a /tmp cleanup that empties it crashes every running KeY JVM with
 # SIGBUS (seen 2026-12-19). KeY does not need the counters.
 if [ "${KEY_JAVA_OPTS+set}" = set ]; then
   JAVA_OPTS="$KEY_JAVA_OPTS"
 else
-  JAVA_OPTS="-XX:+UnlockExperimentalVMOptions -XX:hashCode=2 -XX:-UsePerfData"
+  JAVA_OPTS="-XX:-UsePerfData"
 fi
 
 # Heap size such as 6g or 512m in MB (for the KEY_XMX_MAX cap).

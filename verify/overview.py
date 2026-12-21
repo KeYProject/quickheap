@@ -13,7 +13,7 @@ Statistics are read from the saved proof file, so they describe the proof that c
   * contracts -- method-contract applications ("Use Operation Contract")
   * loops     -- loop-invariant applications
   * axioms    -- applications of model-method/class axioms (Contract_axiom_for_..., ...)
-Runtime is the wall-clock time of the gate run (one JVM per row, constant identity hash);
+Runtime is the wall-clock time of the gate run (one JVM per row);
 it depends on the machine and on how many rows ran in parallel.
 
 Usage: python3 verify/overview.py [OUTPUT.md]   (default: docs/verification/contract-overview.md)

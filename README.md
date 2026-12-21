@@ -110,9 +110,9 @@ identity-hashed collections inside KeY, which depends on the identity hashes the
 * with a constant identity hash (`-XX:+UnlockExperimentalVMOptions -XX:hashCode=2`), every
   repeated run of a row took the same path and gave the same result.
 
-`verify.sh` therefore passes these options by default (`KEY_JAVA_OPTS`; set it to empty for the
-JVM default). They make KeY slower, by about 1.3× to 4× on the large rows, because every
-identity-hashed map degrades to one collision list. Proofs that run into the time limit can still
+`verify.sh` does not pass these options by default: they make KeY slower, by about 1.3× to 4× on
+the large rows, because every identity-hashed map degrades to one collision list. To get
+reproducible runs, set them through `KEY_JAVA_OPTS`. Proofs that run into the time limit can also
 depend on machine load. For that case, a row that ends open or timed out is retried up to
 `KEY_RETRIES` more times (default 2). Only a run that closes the proof counts, so retrying never
 weakens what is proved; the report marks rows that needed a retry.
