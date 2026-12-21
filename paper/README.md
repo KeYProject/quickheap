@@ -36,7 +36,7 @@ python3 paper/gen-data.py
 It reads `verify/contracts.list`, `verify/proofs/.verify-summary.tsv` and the saved proofs in
 `verify/proofs/`, counts the proof statistics exactly as `verify/overview.py` does (it reuses that
 script's functions), and rewrites `generated/`. The committed `generated/` files come from the
-gate summary of 2026-12-20 (all 232 rows closed).
+gate summary of 2026-12-21 (all 232 rows closed, new `key-cli` build).
 
 ## Provenance of the LIPIcs class
 

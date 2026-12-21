@@ -75,7 +75,7 @@ coverage of the production code (no exclusions, threshold `COVEREDRATIO = 1.0` f
 CI runs on GitHub Actions on every push to `main` and on every pull request:
 - [`test`](.github/workflows/test.yml): `./gradlew check` (tests and the 100% branch-coverage
   gate).
-- [`verify`](.github/workflows/verify.yml): the full KeY proof gate. Its 232 rows (about 4 hours
+- [`verify`](.github/workflows/verify.yml): the full KeY proof gate. Its 232 rows (about 1.2 hours
   of compute) are split into 12 parallel jobs, balanced by each row's runtime in the last gate run
   (`verify/shard.py`, `verify/row-times.tsv`). Each job proves its rows one at a time, with the SMT
   solvers set up by [`KeYProject/setup-smt`](https://github.com/KeYProject/setup-smt) and per-row
@@ -101,26 +101,19 @@ KEY_LIST=/tmp/s.list KEY_JOBS=1 KEY_GUARD_S=3600 KEY_XMX=6g KEY_XMX_MAX=12g bash
 Rows run in parallel (`KEY_JOBS`, default `nproc`). Each KeY run gets its own `java.io.tmpdir`
 (KeY leaves large `java_translations*.txt` dumps there) and a heap of `KEY_XMX` (default `3g`).
 
-**Deterministic proof search.** With the JVM's default settings, KeY's automatic proof search is
-not deterministic from run to run: the same contract, settings and jar closed in one JVM and
-stopped with open goals in the next (the seeded `QuickHeap` constructor closed in about 3 runs
-out of 4, `bump` in about 1 out of 4). The variation comes from the iteration order of
-identity-hashed collections inside KeY, which depends on the identity hashes the JVM assigns:
-* turning off KeY's parallel prover changed nothing;
-* with a constant identity hash (`-XX:+UnlockExperimentalVMOptions -XX:hashCode=2`), every
-  repeated run of a row took the same path and gave the same result.
-
-`verify.sh` does not pass these options by default: they make KeY slower, by about 1.3× to 4× on
-the large rows, because every identity-hashed map degrades to one collision list. To get
-reproducible runs, set them through `KEY_JAVA_OPTS`. Proofs that run into the time limit can also
-depend on machine load. For that case, a row that ends open or timed out is retried up to
-`KEY_RETRIES` more times (default 2). Only a run that closes the proof counts, so retrying never
-weakens what is proved; the report marks rows that needed a retry.
+**Proof search is not deterministic.** KeY's automatic proof search can take a different path
+from run to run: the same contract, settings and jar can close in one JVM and stop with open
+goals in the next. The variation comes from the iteration order of identity-hashed collections
+inside KeY, which depends on the identity hashes the JVM assigns; turning off KeY's parallel
+prover does not change it. Proofs that run into the time limit can also depend on machine load.
+A row that ends open or timed out is therefore retried up to `KEY_RETRIES` more times
+(default 2). Only a run that closes the proof counts, so retrying never weakens what is proved;
+the report marks rows that needed a retry.
 
 Every row of the full matrix closes (232 of 232: 24 `ClassicQuickHeap` rows and 208 `QuickHeap`
 rows). A row may raise its own step budget (`MAX_STEPS=<n>`) and heap (`XMX=<size>`) in column 3
 of `contracts.list`; both are search limits and change nothing in the logic. The longest row,
-`splitWrite`, takes about 20 minutes. Only the gate's `KEY_RESULT` lines and exit status are authoritative;
+`bump`, takes about 4 minutes. Only the gate's `KEY_RESULT` lines and exit status are authoritative;
 timings and residual goal counts quoted in prose are samples and vary by machine, engine build,
 step budget, and timeout.
 
@@ -190,22 +183,26 @@ overflow. Now every arithmetic operation wraps as in Java. Under this setting:
   operation, but the pivot generator in `randomIndex` *relies* on `long` wrap-around
   (`state * RNG_MULT + RNG_ADD`), so that obligation is false by design.
 
-### Verification status (authoritative, 2026-12-20)
+### Verification status (authoritative, 2026-12-21)
 
 This table is the **status of record**. [`verify/README.md`](verify/README.md) has the supporting
 evidence; its `QuickHeap` details predate the 2026-12-18 re-specification.
 [`docs/verification/contract-overview.md`](docs/verification/contract-overview.md) lists every
 row with its proof statistics (runtime, proof nodes, branches, contract and loop-invariant
 applications, settings); regenerate it with `python3 verify/overview.py` after a gate run. Every contract is
-proved fresh through KeY's `Proof.closed()` gate with the in-repo `key-cli` (KeY 3.1.0-dev;
-`KEY_MAX_STEPS=150000`), with `intRules:javaSemantics`. Rows are proven by canonical contract
+proved fresh through KeY's `Proof.closed()` gate with the in-repo `key-cli` (KeY 3.1.0-dev, built from KeY commit
+`5d762c6eca`; `KEY_MAX_STEPS=150000`), with `intRules:javaSemantics`. Rows are proven by canonical contract
 name, as listed in [`verify/contracts.list`](verify/contracts.list). **The last complete gate run
-(2026-12-20, deterministic search, `KEY_GUARD_S=1800`, `KEY_XMX=6g`, 64 rows in parallel) closed
-all 232 rows: 24 `ClassicQuickHeap` rows and 208 `QuickHeap` rows.** In that run `splitBelow`
-stayed open under the setting the sweep had chosen (NL+DEL); with DEL+WP it closes in 34 s
-(confirmed in two runs), and `contracts.list` now uses that setting. Every other row closed on
-its first attempt. Summed over all rows the proofs take about 4 hours of wall time and 2.5
-million proof nodes.
+(2026-12-21, `KEY_GUARD_S=1800`, `KEY_XMX=6g`, 64 rows in parallel) closed all 232 rows: 24
+`ClassicQuickHeap` rows and 208 `QuickHeap` rows.** Every row closed on its first attempt, and
+the whole run took about 5 minutes. Summed over all rows the proofs take about 1.2 hours of
+wall time and 2.5 million proof nodes; the longest row, `bump`, takes 222 s.
+
+With the previous `key-cli` build (2026-12-14), every row closed only with a constant JVM
+identity hash, which the gate no longer uses. Without it, 11 rows stayed open in all three
+attempts (`appendStep`, `bump`, `classify`, `install`, `pop`, `push`, `ctor-seeded`,
+`dropBottom`, `removeAt`, `growBucketsInv`, `growPivotsInv`). The current build closes all of
+them, and the summed row time fell from about 4.1 hours to 1.2 hours.
 
 #### `ClassicQuickHeap`: 24 / 24 closed
 
@@ -235,7 +232,7 @@ What the `ClassicQuickHeap` proofs do **not** cover:
 #### `QuickHeap` (SimdQuickHeap layout): 208 / 208 closed
 
 `QuickHeap` was re-specified on 2026-12-18 along the lines of `ClassicQuickHeap`. The numbers
-are from the full gate run of 2026-12-20 described above.
+are from the full gate run of 2026-12-21 described above.
 
 * **Ghost view.** A ghost sequence `elems` lists the keys bucket by bucket, and a ghost sequence
   `off` gives each bucket's start in `elems`. The invariant is five model predicates:
@@ -297,7 +294,7 @@ What this means:
       post lemma, plus the fact that the array fields themselves are unchanged;
     * `splitWrite` itself is only a sequence of calls: `splitArena`, `splitFields`, the five
       post lemmas and `invBack`. Every precondition is then matched predicate to predicate.
-  * In the gate, `splitWrite` needs a per-row limit of at least 1800 s, and four rows
+  * With the current `key-cli` build, `splitWrite` closes in the gate in 166 s; four rows
     (`drainBottom`, `drainStep`, `takeMin`, `splitArena`) need a 2-million step budget.
   * Fixes found on the way:
     * Under `NON_LIN_ARITH_NONE`, KeY never expands `inRangeInt`. A call that passes a field as

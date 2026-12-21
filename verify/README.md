@@ -1,11 +1,12 @@
 # verify/ — KeY verification pipeline (key-cli, bundles KeY 3.1.0-dev)
 
-## Status of record (2026-12-20)
+## Status of record (2026-12-21)
 
 The authoritative contract table is
-[`README.md` → Verification status](../README.md#verification-status-authoritative-2026-12-20).
+[`README.md` → Verification status](../README.md#verification-status-authoritative-2026-12-21).
 **The full gate closes all 232 rows**, with Java's real integer semantics
-(`intRules:javaSemantics`) and deterministic search (constant identity hash):
+(`intRules:javaSemantics`), with the `key-cli` build of 2026-12-21 and the JVM's default
+identity hashes:
 - all 24 `classic-*` rows: `ClassicQuickHeap` is fully verified;
 - all 208 `QuickHeap` rows: since the re-specification over a ghost sequence (2026-12-18) and
   the merge of the `pop` chain (2026-12-20), `QuickHeap` is fully verified too, including the
@@ -55,7 +56,7 @@ observed at different counts in different runs (for example `classify` at 4 and 
 These samples are diagnostics only. The gate is the `KEY_RESULT` line and exit status of
 `bash verify/verify.sh`; nothing else marks a contract closed.
 
-## Pinned tool (2026-11-21)
+## Pinned tool (2026-12-21)
 
 | Role | Artifact |
 |---|---|
@@ -72,18 +73,21 @@ detectable:
 | Property | Value |
 |---|---|
 | Path | `verify/tools/key-cli/key-cli.jar` |
-| Size | 15,752,341 bytes |
-| SHA-256 | `730da0af7b6705b3a84b8fd9c0ce1d8e8f53f92b343008fe75ffce6bae7df0b6` |
+| Size | 16,042,339 bytes |
+| SHA-256 | `ebfe1d7604353058633cb784a65fe14b433eacec90bd0c5bd50feb18fc1650d8` |
 | `Main-Class` | `org.key_project.key.cli.Main` |
 | Bundled engine | KeY 3.1.0-dev |
-| Source / build | **Not in this repository** |
+| Source / build | **Not in this repository**; `shadowJar` of the KeY module `key.cli`, KeY commit `5d762c6eca` (2026-12-21) |
 
 Check the committed blob with:
 
 ```bash
 sha256sum verify/tools/key-cli/key-cli.jar
-# 730da0af7b6705b3a84b8fd9c0ce1d8e8f53f92b343008fe75ffce6bae7df0b6  verify/tools/key-cli/key-cli.jar
+# ebfe1d7604353058633cb784a65fe14b433eacec90bd0c5bd50feb18fc1650d8  verify/tools/key-cli/key-cli.jar
 ```
+
+The previous build (15,752,341 bytes, SHA-256 `730da0af…df0b6`, 2026-12-14) closed every row
+only with a constant JVM identity hash; it was replaced on 2026-12-21.
 
 Because the source and build are absent, the binary cannot be audited from this checkout: every
 verification result is only as trustworthy as this jar. If it is rebuilt or replaced, update the

@@ -160,7 +160,8 @@ and cannot change the logic.
 In a full parallel gate run on 2026-12-17, all 23 rows closed within the default budget
 (150 000 steps, 300 s per row). The `pop` exceptional case (`classic-pop-empty`) was added
 later and closes in about 2 s. The slowest rows were `partition` (114 s) and `siftStep`
-(112 s).
+(112 s). In the full gate run of 2026-12-21 (new `key-cli` build, 64 rows in parallel), all 24
+rows closed on their first attempt; the slowest were `siftStep` (142 s) and `partition` (139 s).
 Timings are samples and depend on the machine.
 
 ## 6. Tests

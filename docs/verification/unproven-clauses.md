@@ -2,7 +2,7 @@
 
 > **Superseded (2026-12-20).** This document describes the `QuickHeap` specification *before*
 > its re-specification over a ghost sequence (2026-12-18). The current `QuickHeap` is fully
-> verified (208 of 208 gate rows); see the [README status section](../../README.md#verification-status-authoritative-2026-12-20)
+> verified (208 of 208 gate rows); see the [README status section](../../README.md#verification-status-authoritative-2026-12-21)
 > and [`verification/contract-overview.md`](contract-overview.md). Kept as a record.
 
 > **Scope.** This audit covers `QuickHeap` (the SimdQuickHeap layout). Every contract of
