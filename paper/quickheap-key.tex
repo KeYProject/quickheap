@@ -59,8 +59,8 @@
   \statSimdRows{} for \texttt{QuickHeap}) are closed by an automated gate that re-proves every
   obligation from scratch. We describe the specification and how the proofs are split into
   small, automatically provable obligations. We also report what we learnt: how the syntactic
-  shape of a formula decides whether \KeY's automation finds a proof, why the proof search had
-  to be made deterministic, and two incidents in which the verification pipeline reported
+  shape of a formula decides whether \KeY's automation finds a proof, how a nondeterministic
+  proof search affects the gate, and two incidents in which the verification pipeline reported
   proofs that did not exist.
 \end{abstract}
 
@@ -114,8 +114,8 @@ obligations.
 What makes these proofs trustworthy is a sound and reproducible proof gate. Every obligation
 closes with \KeY's standard rule base and \Java integer semantics including overflow, without
 user-defined rules, axioms, or \code|assume| statements; a script re-proves every obligation
-from scratch, accepts a proof only if \KeY itself reports it closed, and makes the proof search
-deterministic with a constant identity hash. Finally, we report concrete and reproducible
+from scratch, accepts a proof only if \KeY itself reports it closed, and retries a row whose proof
+search fails, which never weakens what is proved. Finally, we report concrete and reproducible
 observations about the automation of a modern verifier: quantifier triggers that fail on sum
 indices, self-referential equations, integer ranges that the prover does not know, model
 predicates that must stay folded, nondeterministic proof search caused by identity hashing, and
@@ -502,10 +502,9 @@ closure is decided by \KeY itself: a row counts only if the client reports the s
 \code|closed|, that is, if \KeY's \code|Proof.closed()| holds; \cref{sec:incidents} explains
 why this matters. Second, nothing is trusted from earlier runs. The gate never replays stored
 proofs; it saves each proof, closed or partial, only for inspection and for replay with the
-client, so that a stale or edited proof file cannot make a row pass. Third, the proof search is
-deterministic, because each JVM runs with a constant identity hash (\cref{sec:determinism}). A
-row that ends open or runs out of time is retried up to twice, which never weakens what is
-proved, since only a closed proof counts. No row uses user-defined taclets. An earlier layer of such rules turned out to be unsound and was
+client, so that a stale or edited proof file cannot make a row pass. Third, the proof search is not
+deterministic (\cref{sec:determinism}), so a row that ends open or runs out of time is retried
+up to twice. This never weakens what is proved, since only a closed proof counts. No row uses user-defined taclets. An earlier layer of such rules turned out to be unsound and was
 removed (\cref{sec:incidents}).
 
 \subsection{Proof Decomposition}
@@ -787,24 +786,29 @@ Ghost local variables of type \code|\bigint| crash the \KeY build we use with a
 \code|ClassCastException|. Ghost \code|\seq| locals work, so all ghost locals in the code are
 sequences.
 
-\subsection{Deterministic Proof Search}
+\subsection{Nondeterministic Proof Search}
 \label{sec:determinism}
-With the JVM's default settings, \KeY's automatic proof search was not deterministic. The same
-obligation, with the same settings and the same \KeY build, closed in one JVM and stopped with
-open goals in the next. The seeded constructor of \code|QuickHeap| closed in about three runs out
-of four, and \code|bump| (a step of \code|push|) in about one out of four. Turning off \KeY's
-parallel prover changed nothing.
+\KeY's automatic proof search is not deterministic. The same obligation, with the same settings
+and the same \KeY build, can close in one JVM and stop with open goals in the next. With an
+earlier build of the client, the seeded constructor of \code|QuickHeap| closed in about three
+runs out of four, and \code|bump| (a step of \code|push|) in about one out of four. Turning off
+\KeY's parallel prover changed nothing.
 
 The variation comes from the iteration order of identity-hashed collections inside \KeY, which
-depends on the identity hashes that the JVM assigns to objects. With a constant identity hash
-(\code|-XX:+UnlockExperimentalVMOptions -XX:hashCode=2|), every repeated run of a row took the
-same path and gave the same result. The price is speed. Every identity-hashed map degrades to a
-single collision list, which made the large rows about $1.3\times$ to $4\times$ slower.
+depends on the identity hashes that the JVM assigns to objects. A constant identity hash made
+every repeated run of a row take the same path, but at a price: every identity-hashed map
+degrades to a single collision list, which made the large rows about $1.3\times$ to $4\times$
+slower. Worse, per-row settings found under a constant hash can depend on it. With the earlier
+build and the JVM's default hashes, 11 rows that had closed under a constant hash stayed open in
+all three attempts, among them \code|push| and \code|pop|. The gate therefore does not fix the
+identity hash. With the current build of the client, every row closes on its first attempt
+under the JVM's default hashes, and the summed row time fell from about 4.1 to
+\statAllHours{} hours.
 
-The gate uses this option by default. Rows that run into a time limit can still depend on machine
-load, and the retries cover that case. Proof instability is well known for SMT-based
+Rows that run into a time limit can also depend on machine load, and the retries cover both
+cases. Proof instability is well known for SMT-based
 verifiers~\cite{ZhouEtAl2023Mariposa,LeinoPitClaudel2016}. Here it originates in the prover's own
-data structures, and a JVM option suffices to remove it.
+data structures.
 
 The JVM itself caused one more incident. On one occasion, every running \KeY JVM on the build
 machine crashed at once with \code|SIGBUS|. The JVM maps its performance counters from
@@ -843,17 +847,15 @@ and to forbid custom rules.
 \subsection{Results and Statistics}
 \label{sec:results}
 \Cref{tab:summary} summarises the final state of the gate; the full table is in \cref{app:table}.
-All \statAllRows{} rows close. The first full gate run after the last part of the \code|pop| chain
-was merged used deterministic search, a time limit of 1\,800\,s and a 6\,GB heap per row, and 64
-rows in parallel. It closed 231 rows on the first attempt. The remaining row, the lemma
-\code|splitBelow|, stayed open under the setting the sweep had chosen for it (NL+DEL). With
-DEL+WP it closes in 34\,s, confirmed in two runs, and the row now uses that setting. The
-statistics in this paper include that re-run.
+All \statAllRows{} rows close. The statistics come from a full gate run with the current build of the
+client, the JVM's default identity hashes, a time limit of 1\,800\,s and a 6\,GB heap per row,
+and 64 rows in parallel. Every row closed on its first attempt, and the whole run took about five
+minutes.
 
 \begin{table}[t]
   \centering
   \caption{Summary of the gate. Times are wall-clock seconds per row, summed over the rows, which
-    ran in parallel with a constant identity hash. Proof nodes are rule applications in the saved
+    ran in parallel. Proof nodes are rule applications in the saved
     proofs.}
   \label{tab:summary}
   \begin{tabular}{@{}lrr@{}}
@@ -876,12 +878,12 @@ statistics in this paper include that re-run.
 Summed over all rows, the proofs take about \statAllHours{} hours of wall time
 (\statClassicHours{}\,h for \code|ClassicQuickHeap| and \statSimdHours{}\,h for \code|QuickHeap|)
 and \statAllNodes{} proof nodes. The effort is very uneven (\cref{fig:stats}). Half of the
-\code|QuickHeap| rows close in at most \statSimdMedianSecs{} seconds, while five rows take more
-than ten minutes each: \code|splitWrite| (\statSimdLongestSecs{}\,s), \code|bump| (973\,s),
-\code|drainBottom| (795\,s), \code|splitFields| (777\,s), and \code|drainStep| (678\,s). These
+\code|QuickHeap| rows close in at most \statSimdMedianSecs{} seconds, while three rows take more
+than three minutes each: \code|bump| (\statSimdLongestSecs{}\,s), \code|splitFields| (201\,s),
+and \code|drainBottom| (192\,s). These
 are the steps in which many facts about the old state meet a state change. The public methods
-themselves, in contrast, are cheap: \code|push| and \code|pop| of \code|QuickHeap| close in 20\,s and
-10\,s, because contracts summarise everything below them.
+themselves, in contrast, are cheap: \code|push| and \code|pop| of \code|QuickHeap| close in 11\,s and
+8\,s, because contracts summarise everything below them.
 
 \begin{figure}[t]
   \centering
@@ -892,14 +894,15 @@ themselves, in contrast, are cheap: \code|push| and \code|pop| of \code|QuickHea
   \label{fig:stats}
 \end{figure}
 
-\subparagraph*{History.} The project ran from 2026-11-11 to 2026-12-20. It started with
+\subparagraph*{History.} The project ran from 2026-11-11 to 2026-12-21. It started with
 \code|QuickHeap| alone. In the following weeks, the gate was made honest
 (\cref{sec:incidents}), the bucket storage became the flat arena, and about half of the rows
 closed with the help of the user rules that were later found unsound. \code|ClassicQuickHeap|
 was added on 2026-12-16 and fully verified the next day, first with \KeY's overflow-ignoring
 semantics and then with \Java semantics. Its techniques carried over to the other layout:
 \code|QuickHeap| was re-specified over a ghost sequence on 2026-12-18, its \code|push| path
-closed the same day, and the \code|pop| chain closed on 2026-12-20.
+closed the same day, and the \code|pop| chain closed on 2026-12-20. On 2026-12-21 the gate moved
+to a new build of the client and dropped the constant identity hash (\cref{sec:determinism}).
 
 \subsection{Threats to Validity and Trust Base}
 The proofs cover functional correctness and termination of all methods; every loop has a
@@ -907,7 +910,8 @@ The proofs cover functional correctness and termination of all methods; every lo
 cost is not specified. Nor do they cover the quality of the pseudo-random generator. The pivot
 choice is verified only to be in range, but since any choice is correct, the proofs do not depend
 on how good the generator is. The trust base consists of \KeY 3.1.0-dev and the \code|key-cli|
-client, an opaque binary whose source is not part of the repository and whose hash is recorded,
+client, a binary built from \KeY commit \code|5d762c6eca| whose source is not part of the
+repository and whose hash is recorded,
 together with the library contract of \code|Math.floorMod| that ships with \KeY.
 
 \subparagraph*{Specification adequacy.} A proof is only as good as the contracts it proves. The
@@ -967,7 +971,7 @@ decomposition of the proofs. Three lessons stand out. A global invariant is best
 named predicates that stay folded during the proofs. Each state change should be a small step,
 preceded by lemmas that state the needed facts in exactly the syntactic form in which they are
 used later. Finally, the verification pipeline belongs to the trusted base, including its closure
-checks, its custom rules, and the determinism of its proof search, and it must be checked as
+checks, its custom rules, and the stability of its proof search, and it must be checked as
 carefully as the specification.
 
 Several directions remain open. The expected running time of the QuickHeap could be verified as
@@ -990,8 +994,8 @@ a suffix \texttt{-def} or \texttt{-accessible} for the definition or the depende
 model predicate); \emph{params} gives its parameter types. The column \emph{kind} distinguishes
 normal-behaviour contracts (N), exceptional-behaviour contracts (E), the well-definedness of a
 model predicate (M), and dependency (\code|accessible|) clauses (D). The column \emph{s} gives
-the wall-clock seconds in the gate run, in which many rows ran in parallel with a constant
-identity hash; it varies with machine and load. The column \emph{nodes} counts proof-tree nodes,
+the wall-clock seconds in the gate run, in which many rows ran in parallel; it varies with machine and load
+and from run to run. The column \emph{nodes} counts proof-tree nodes,
 one per rule application, where a ``one step simplification'' node bundles many rewrites and
 counts once. The columns \emph{br.}, \emph{contr.}, and \emph{loops} count branch labels in the
 proof tree, applications of method contracts, and applications of loop invariants. The column
