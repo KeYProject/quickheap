@@ -186,6 +186,6 @@ for cls in order:
         L.append(f"| `{name}` | `{sig_md}` | {kind} | {mark} | {secs} | " + " | ".join(cols) + f" | {settings(ovr)} |")
     L.append("")
 
-os.makedirs(os.path.dirname(OUT), exist_ok=True)
+os.makedirs(os.path.dirname(OUT) or ".", exist_ok=True)
 open(OUT, "w").write("\n".join(L) + "\n")
 print(f"wrote {OUT}: {sum(len(v) for v in groups.values())} rows")
